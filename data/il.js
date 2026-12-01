@@ -45,12 +45,12 @@ COUNTRIES.il = {
   },
   election: { date: "2027-10-26", label: "Élections à la Knesset (scénario)", type: "legislatives", familleFavorisee: "Opposition", finSiDefaite: false },
   candidats: [
-    { n: "Benjami Netanya", p: "Likoud", base: 32, c: "#1a5276", joueur: true },
-    { n: "Yai Lapi", p: "Yesh Atid", base: 22, c: "#117a65" },
-    { n: "Benn Gant", p: "Camp de l'État", base: 14, c: "#1abc9c" },
+    { n: "Benjamin Netanyahu", p: "Likoud", base: 32, c: "#1a5276", joueur: true },
+    { n: "Yair Lapid", p: "Yesh Atid", base: 22, c: "#117a65" },
+    { n: "Benny Gantz", p: "Camp de l'État", base: 14, c: "#1abc9c" },
     { n: "Liste arabe unie", p: "Partis arabes", base: 10, c: "#196f3d" }
   ],
-  noteCandidats: "Noms tronqués. Ce n'est pas un sondage ni la composition actuelle de la Knesset. La date est un scénario de législatives anticipées, pas un calendrier officiel.",
+  noteCandidats: "Noms complets. Ce n'est pas un sondage ni la composition actuelle de la Knesset. La date est un scénario de législatives anticipées, pas un calendrier officiel.",
   contraintes: {
     guerre: { niveau: 80, label: "Guerre et sécurité", coutParTrimestre: 8 },
     commerce: { tarifs: 0 }

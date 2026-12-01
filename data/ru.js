@@ -46,12 +46,12 @@ COUNTRIES.ru = {
   },
   election: { date: "2030-03-17", label: "Présidentielle 2030 (scrutin encadré)", type: "presidentielle", familleFavorisee: "Pouvoir", finSiDefaite: true },
   candidats: [
-    { n: "Vladimi Puti", p: "Pouvoir", base: 75, c: "#1a5276", joueur: true },
-    { n: "Nikolaï Kharitono", p: "KPRF", base: 8, c: "#922b21" },
-    { n: "Leonid Slutsk", p: "LDPR", base: 5, c: "#f4d03f" },
-    { n: "Vladisla Davanko", p: "Nouvelles gens", base: 6, c: "#148f77" }
+    { n: "Vladimir Putin", p: "Pouvoir", base: 75, c: "#1a5276", joueur: true },
+    { n: "Nikolaï Kharitonov", p: "KPRF", base: 8, c: "#922b21" },
+    { n: "Leonid Sloutski", p: "LDPR", base: 5, c: "#f4d03f" },
+    { n: "Vladislav Davankov", p: "Nouvelles gens", base: 6, c: "#148f77" }
   ],
-  noteCandidats: "Les noms perdent leur dernière lettre. La liste reprend le schéma du scrutin encadré de mars 2024 (Poutine, Kharitonov, Sloutski, Davankov), comme illustration, pas comme pronostic pour 2030.",
+  noteCandidats: "Noms complets. La liste reprend le schéma du scrutin encadré de mars 2024 (Poutine, Kharitonov, Sloutski, Davankov), comme illustration, pas comme pronostic pour 2030.",
   contraintes: {
     sanctions: { niveau: 78, label: "Sanctions" },
     guerre: { niveau: 85, label: "Économie de guerre", coutParTrimestre: 400 },
@@ -81,6 +81,6 @@ COUNTRIES.ru = {
     ["Dette ~20 % du PIB", "Ordre de grandeur de la dette publique russe, surtout intérieure. Estimation de scénario, pas un tableau du ministère à la date du jeu."],
     ["TVA à 22 %", "DG Trésor : relèvement de 2 points de la TVA dans la réforme fiscale engagée en 2024-2025. Le taux exact d'entrée en vigueur doit être lu dans la loi ; le jeu part de 22 %."],
     ["Douma 2021", "Scrutin du 19 septembre 2021. Russie unie environ 324 sièges sur 450. Le jeu ne fabrique pas un résultat de 2026."],
-    ["Présidentielle encadrée de 2024", "Les quatre noms tronqués reprennent les candidats de mars 2024. Ce n'est pas une liste pour 2030."]
+    ["Présidentielle encadrée de 2024", "Les quatre noms complets reprennent les candidats de mars 2024. Ce n'est pas une liste pour 2030."]
   ]
 };

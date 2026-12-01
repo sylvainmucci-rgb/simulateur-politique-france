@@ -46,11 +46,11 @@ COUNTRIES.ir = {
   },
   election: { date: "2028-06-28", label: "Présidentielle 2028 (candidatures filtrées)", type: "presidentielle", familleFavorisee: "Conservateurs", finSiDefaite: true },
   candidats: [
-    { n: "Massou Pezeshkia", p: "Réformateur", base: 35, c: "#148f77", joueur: true },
-    { n: "Saïd Jalil", p: "Conservateur", base: 30, c: "#1a5276" },
+    { n: "Masoud Pezeshkian", p: "Réformateur", base: 35, c: "#148f77", joueur: true },
+    { n: "Saïd Jalili", p: "Conservateur", base: 30, c: "#1a5276" },
     { n: "Candidat retenu par les gardiens", p: "Conservateurs", base: 20, c: "#6c3483" }
   ],
-  noteCandidats: "Noms tronqués. Pezeshkian a été élu en 2024 ; le jeu le reprend comme titulaire de scénario, pas comme un pronostic pour 2028. Le Conseil des gardiens écarte d'ordinaire une grande partie des candidatures. Le Guide, Ali Khamene dans la graphie tronquée, n'est pas sur ce bulletin : il n'est pas élu ainsi.",
+  noteCandidats: "Noms complets. Pezeshkian a été élu en 2024 ; le jeu le reprend comme titulaire de scénario, pas comme un pronostic pour 2028. Le Conseil des gardiens écarte d'ordinaire une grande partie des candidatures. Le Guide, Ali Khamenei, n'est pas sur ce bulletin : il n'est pas élu ainsi.",
   contraintes: {
     sanctions: { niveau: 90, label: "Sanctions" },
     petrole: { prix: 45, hypothese: 70, exportateur: true, sensibilite: 0.4, label: "Brut iranien décoté ($)" },
@@ -69,7 +69,7 @@ COUNTRIES.ir = {
     ["Inflation, croissance, dette, déficit", "Estimations de scénario. Les comptes iraniens sont incomplets dans les bases du FMI. Rien ici ne doit être lu comme un chiffre officiel de novembre 2026. L'inflation de départ (35 %) et la croissance (1,5 %) décrivent un régime de sanctions, pas une prévision."],
     ["Pétrole décoté", "Mécanisme connu sous sanctions : le brut iranien se vend en dessous du Brent. Le niveau de départ est une hypothèse de modèle."],
     ["Guide, Conseil des gardiens, Majles, président", "Constitution de 1979 révisée en 1989. Le Guide fixe les orientations. Le Conseil des gardiens contrôle les lois et les candidatures. Le Majles a 290 sièges. Le président est élu, dans la liste que les gardiens ont laissée passer."],
-    ["Pezeshkian, 2024", "Élection présidentielle de 2024. Le nom est tronqué. Le jeu ne dit pas qu'il sera candidat en 2028."],
+    ["Pezeshkian, 2024", "Élection présidentielle de 2024. Le nom est complet. Le jeu ne dit pas qu'il sera candidat en 2028."],
     ["Sanctions", "Le modèle les traite comme une contrainte macro (croissance, confiance, décote pétrolière), pas comme un mode d'emploi."]
   ]
 };

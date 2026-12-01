@@ -45,10 +45,10 @@ COUNTRIES.tr = {
   },
   election: { date: "2028-05-14", label: "Présidentielle et législatives (échéance du modèle)", type: "presidentielle", familleFavorisee: "CHP", finSiDefaite: false },
   candidats: [
-    { n: "Recep Tayyip Erdoğa", p: "AKP", base: 44, c: "#e67e22", joueur: true },
+    { n: "Recep Tayyip Erdoğan", p: "AKP", base: 44, c: "#e67e22", joueur: true },
     { n: "Opposition", p: "CHP", base: 38, c: "#922b21" }
   ],
-  noteCandidats: "Le nom du président est tronqué. Le second bulletin est un camp, pas un candidat inventé pour 2028.",
+  noteCandidats: "Le nom du président est complet. Le second bulletin est un camp, pas un candidat inventé pour 2028.",
   contraintes: {
     change: { indice: 100, depart: 100, fragile: true, label: "Indice de la lire (100 = départ)" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($), énergie importée" }

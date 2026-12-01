@@ -1,6 +1,6 @@
 // États-Unis — cadrage FMI WEO octobre 2025 et 119e Congrès (sources dans le tableau).
 // Scénario au 2 novembre 2026 : les niveaux sont les derniers chiffres publiés ou des projections,
-// pas des comptes arrêtés à cette date. Les noms de candidats perdent leur dernière lettre.
+// pas des comptes arrêtés à cette date. Les noms restent complets : la troncature est réservée à la présidentielle française.
 window.COUNTRIES = window.COUNTRIES || {};
 COUNTRIES.us = {
   id: "us",
@@ -58,10 +58,10 @@ COUNTRIES.us = {
   },
   election: { date: "2026-11-03", label: "Midterms 2026", type: "legislatives", familleFavorisee: "Démocrates", finSiDefaite: false, suite: { date: "2028-11-07", label: "Présidentielle 2028", type: "presidentielle", familleFavorisee: "Démocrates" } },
   candidats: [
-    { n: "Donal Trum", p: "Républicains", base: 49, c: "#c0392b", joueur: true },
+    { n: "Donald Trump", p: "Républicains", base: 49, c: "#c0392b", joueur: true },
     { n: "Camp démocrate", p: "Démocrates", base: 48, c: "#2471a3" }
   ],
-  noteCandidats: "Scénario pédagogique, pas un sondage. Les midterms du 3 novembre 2026 renouvellent la Chambre et une classe du Sénat. Le nom du président en exercice est tronqué (Trum). La présidentielle suivante est en 2028 ; ce module s'arrête au test des chambres. Aucun résultat réel de novembre 2026 n'est affirmé.",
+  noteCandidats: "Scénario pédagogique, pas un sondage. Les midterms du 3 novembre 2026 renouvellent la Chambre et une classe du Sénat. Le président en exercice garde son nom complet. La présidentielle suivante est en 2028 ; ce module s'arrête au test des chambres. Aucun résultat réel de novembre 2026 n'est affirmé.",
   contraintes: {
     commerce: { tarifs: 12, label: "Droits de douane moyens élevés (scénario WEO 2025)" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent (hypothèse FMI ~69 $ en 2025)" }

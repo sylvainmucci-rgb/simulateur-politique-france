@@ -46,11 +46,11 @@ COUNTRIES.ca = {
   },
   election: { date: "2029-10-15", label: "Communes (échéance du modèle)", type: "legislatives", familleFavorisee: "Conservateurs", finSiDefaite: false },
   candidats: [
-    { n: "Mark Carne", p: "Libéraux", base: 36, c: "#c0392b", joueur: true },
-    { n: "Pierre Poilievr", p: "Conservateurs", base: 34, c: "#1a5276" },
-    { n: "Yves-François Blanche", p: "Bloc québécois", base: 8, c: "#5dade2" }
+    { n: "Mark Carney", p: "Libéraux", base: 36, c: "#c0392b", joueur: true },
+    { n: "Pierre Poilievre", p: "Conservateurs", base: 34, c: "#1a5276" },
+    { n: "Yves-François Blanchet", p: "Bloc québécois", base: 8, c: "#5dade2" }
   ],
-  noteCandidats: "Noms tronqués. Carne est le Premier ministre issu du 28 avril 2025. Poilievr a perdu sa circonscription ce soir-là ; le modèle le garde comme chef, sans trancher les partielles d'après.",
+  noteCandidats: "Noms complets. Carney est le Premier ministre issu du 28 avril 2025. Poilievre a perdu sa circonscription ce soir-là ; le modèle le garde comme chef, sans trancher les partielles d'après.",
   contraintes: {
     commerce: { tarifs: 8, label: "Droits américains visant le Canada (scénario)" },
     petrole: { prix: 69, hypothese: 69, exportateur: true, label: "Pétrole, le Canada exporte" }

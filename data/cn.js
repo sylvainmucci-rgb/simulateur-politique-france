@@ -41,10 +41,10 @@ COUNTRIES.cn = {
   },
   election: { date: "2027-10-18", label: "Congrès du Parti (scénario)", type: "legislatives", familleFavorisee: "Centre", finSiDefaite: false },
   candidats: [
-    { n: "Xi Jinpin", p: "Centre", base: 80, c: "#922b21", joueur: true },
+    { n: "Xi Jinping", p: "Centre", base: 80, c: "#922b21", joueur: true },
     { n: "Ligne plus prudente sur la dette", p: "Courant", base: 12, c: "#7f8c8d" }
   ],
-  noteCandidats: "Le nom est tronqué. Ce n'est pas une élection compétitive : le congrès du Parti reconduit une direction. Le second « candidat » est un courant, pas une personne réelle.",
+  noteCandidats: "Nom complet. Ce n'est pas une élection compétitive : le congrès du Parti reconduit une direction. Le second « candidat » est un courant, pas une personne réelle.",
   contraintes: {
     commerce: { tarifs: 15, label: "Tarifs américains" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }
@@ -64,6 +64,6 @@ COUNTRIES.cn = {
     ["Dette", "Le WEO note que stabiliser la dette au niveau de 2024 demanderait un serrage du solde primaire, et cite la Chine parmi les pays où la dette monterait. Le ratio de départ (88 %) est une estimation de scénario (dette augmentée des collectivités), pas un chiffre unique du FMI."],
     ["Chômage 5,2 %", "Ordre de grandeur du taux urbain enquêté. Le chômage des jeunes est plus haut et n'est pas dans ce chiffre. Estimation."],
     ["Inflation 0,5 % et taux 10 ans 2,1 %", "Estimations de scénario (pression déflationniste connue en 2024-2025). Pas un imprimé de novembre 2026."],
-    ["Assemblée nationale populaire", "Environ 3 000 députés, vote d'enregistrement. Le pouvoir est au centre du Parti. Le nom du secrétaire général est tronqué."]
+    ["Assemblée nationale populaire", "Environ 3 000 députés, vote d'enregistrement. Le pouvoir est au centre du Parti. Le secrétaire général garde son nom complet."]
   ]
 };

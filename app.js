@@ -97,13 +97,26 @@ function log(t, c, reactions) {
 }
 function snap() {
   const h = S.hist, e = S.e;
+  h.balance = h.balance || []; h.spread = h.spread || [];
   h.pib.push(e.croissance); h.chomage.push(e.chomage); h.inflation.push(e.inflation);
   h.dette.push(e.dettePct); h.oat.push(e.oat10); h.deficit.push(e.deficitPct); h.pop.push(e.popularite);
+  h.balance.push(e.balanceMd || 0); h.spread.push(e.spread != null ? e.spread : (e.oat10 - (e.bund10 || 0)));
   for (const k of Object.keys(h)) if (h[k].length > 400) h[k] = h[k].slice(-400);
 }
 function syncCalendrier() {
   S.annee = +S.date.slice(0, 4);
   S.tri = Math.floor((+S.date.slice(5, 7) - 1) / 3) + 1;
+}
+function assurerAgregats() {
+  if (!S || !S.e) return;
+  if (S.e.balanceMd == null) S.e.balanceMd = (D.eco && D.eco.balanceMd != null) ? D.eco.balanceMd : 0;
+  if (S.e.bund10 == null) S.e.bund10 = (D.eco && D.eco.bund10 != null) ? D.eco.bund10 : 0;
+  S.e.spread = S.e.oat10 - S.e.bund10;
+  if (!S.e.perspective && typeof MOTEUR !== "undefined") S.e.perspective = MOTEUR.perspectiveDe(S.e);
+  if (!S.e.perspective) S.e.perspective = "stable";
+  S.hist = S.hist || {};
+  S.hist.balance = S.hist.balance || [];
+  S.hist.spread = S.hist.spread || [];
 }
 
 let actuChargee = null;
@@ -124,7 +137,7 @@ function nouvelle(perso) {
     contraintes: D.contraintes ? JSON.parse(JSON.stringify(D.contraintes)) : null, texteHostile: null, paysId: D.id || "fr",
     effets: [], journal: [], news: [], recap: null,
     biaisSondages: {}, programmesAppliques: [], actu: actuInit, actuAppliquee: {},
-    hist: { pib: [], chomage: [], inflation: [], dette: [], oat: [], deficit: [], pop: [] },
+    hist: { pib: [], chomage: [], inflation: [], dette: [], oat: [], deficit: [], pop: [], balance: [], spread: [] },
     n493: 0, greve: 0, soutien: D.politique.soutienBase, bce: 2.0,
     fini: false, elu: null, draft: null, flexUE: 0, bouclier: false,
     vitesse: 2, lecture: false, numDecision: 0,
@@ -132,10 +145,17 @@ function nouvelle(perso) {
   };
   log(D.intro || "Vous prenez vos fonctions. Chaque décision laissera une ligne au journal, et chaque pas de temps un récapitulatif.", "neg");
   try {
-    if (isBrowser && new URLSearchParams(location.search).get("rapide") === "1") S.rapideJusqua = addMonths(DEBUT, 12);
+    if (isBrowser) {
+      const q = new URLSearchParams(location.search);
+      if (q.get("rapide") === "1") S.rapideJusqua = addMonths(DEBUT, 12);
+      const defi = q.get("defi");
+      if (defi === "deficit" || defi === "rue" || defi === "spread" || defi === "censure") S.defi = defi;
+    }
   } catch (e) {}
   poserPerso(perso || persoIncumbent());
   appliquerActuJusqua();
+  assurerAgregats();
+  S.base = { deficitPct: S.e.deficitPct, dettePct: S.e.dettePct, chomage: S.e.chomage, croissance: S.e.croissance, popularite: S.e.popularite, inflation: S.e.inflation, balanceMd: S.e.balanceMd };
   snap();
   if (isBrowser) { sauver(true); render(); }
   return S;
@@ -417,7 +437,10 @@ function clausesDuTexte(d) {
         tensionSociale: d.dep[k] < -3 && social ? 4 : 0,
         greve: d.dep[k] < -3 && social ? 8 : 0
       },
-      differe: [{ semaines: 6, depMission: { [k]: md }, croissance: md / S.e.pibMd * 100 * 0.5 }],
+      differe: [
+        { semaines: 6, depMission: { [k]: md }, croissance: md / S.e.pibMd * 100 * 0.5 },
+        { semaines: 52, croissance: md / S.e.pibMd * 100 * 0.15, chomage: -md / S.e.pibMd * 2 }
+      ],
       reactions: [{ qui: social && d.dep[k] < 0 ? "Fédérations du secteur" : "Administration", texte: social && d.dep[k] < 0 ? "« La coupe se voit dans les services avant de se voir dans le déficit. »" : "« L'exécution budgétaire suit le vote de quelques semaines. »" }]
     });
   }
@@ -426,7 +449,10 @@ function clausesDuTexte(d) {
     cs.push({
       cause: `${da > 0 ? "Report de l'âge légal" : "Abaissement de l'âge légal"} (${fage(S.ret.ageLegal)} → ${fage(d.age)})`,
       immediat: { popularite: -da * 8, tensionSociale: Math.abs(da) * 6, greve: Math.max(0, da) * 20 },
-      differe: [{ semaines: 13, depMission: { retraites: -da * 32 } }],
+      differe: [
+        { semaines: 13, depMission: { retraites: -da * 32 } },
+        { semaines: 52, croissance: da > 0 ? 0.12 : -0.1, chomage: da > 0 ? -0.08 : 0.12, confianceMarches: da > 0 ? 1 : -1 }
+      ],
       importantDiffere: da >= 0.5,
       reactions: [
         { qui: "Intersyndicale", texte: da > 0 ? "« L'effet sur les départs est différé. La mobilisation, elle, commence tout de suite. »" : "« Revenir sur l'âge soulage l'opinion et pèse sur le solde, avec un temps de montée en charge. »" },
@@ -483,19 +509,37 @@ function voter() {
   const resultats = cs.map(appliquerClause);
   const frott = frottement(d);
   if (frott) resultats.push(frott);
+  const siegeAvant = D.id === "fr" ? decompteCensure(d) : null;
   S.taux = { ...d.taux };
   S.ret.ageLegal = d.age;
   if (d.smic) S.smic *= 1 + d.smic / 100;
-  if (!cs.length) {
+  if (!cs.length && d.mode !== "special") {
     log("Texte adopté sans mesure chiffrée nouvelle. Le journal ne enregistre pas d'effet.", "");
     S.journal.unshift({ date: S.date, texte: "Texte sans mesure nouvelle → aucun effet sur les indicateurs", statut: "immédiat", prevus: [], decisionDate: S.date });
   }
   draftInit();
-  poserRecapDecision(cs.length ? "Effets immédiats de la décision" : "Décision sans effet chiffré", resultats);
+  if (cs.length) poserRecapDecision("Effets immédiats de la décision", resultats);
+  else if (d.mode === "special") {
+    const last = (S.journal || []).find(j => j.statut === "immédiat" || j.statut === "censure");
+    poserRecapDecision("Voie spéciale", [{ texte: last ? last.texte : "Le texte a suivi la procédure spéciale.", prevus: (last && last.prevus) || [] }]);
+  } else poserRecapDecision("Décision sans effet chiffré", resultats);
+  noterGarde(a, siegeAvant);
   verifierBadges();
-  feedback(cs.length ? "Texte adopté" : "Texte sans effet chiffré", "bien");
+  feedback(cs.length ? "Texte adopté" : (d.mode === "special" ? "Procédure spéciale engagée" : "Texte sans effet chiffré"), d.mode === "special" ? "mal" : "bien");
+  sauver(true);
   if (isBrowser) render();
   return { ok: true, clauses: cs.length };
+}
+function noterGarde(a, siege) {
+  if (!S || D.id !== "fr" || typeof MOTEUR === "undefined") return;
+  const d = MOTEUR.diagnostic({
+    pays: "fr", voix: a ? a.voix : S.soutien, seuil: (regles().seuilVote || 200), soutien: S.soutien,
+    majorite: 289, cc: (a && a.cc) || [], senat: S.regime ? S.regime.senat : true,
+    article16: S.regime && S.regime.article16, deficit: S.e.deficitPct, date: S.date, censureVoix: siege ? siege.voix : 0
+  });
+  const texte = "Garde-fous : " + d.synthese + ". " + d.lignes.map(l => l.domaine + " (" + l.etat + ")").join(" · ") + ".";
+  S.journal.unshift({ date: S.date, texte, statut: "institutions", prevus: d.lignes.map(l => l.domaine + " — " + l.pourquoi), decisionDate: S.date });
+  log(texte, d.synthese === "bloqué" ? "neg" : "");
 }
 function decompteCensure(d) {
   const groupes = (D.politique && D.politique.assemblee) || [];
@@ -543,6 +587,7 @@ function resoudreSpecial(sp, a) {
       ? `49.3 n°${S.n493}. Censure : ${siege.voix} voix sur 289. ${siege.detail}`
       : `49.3 n°${S.n493}. Motion de censure déposée.`, "neg");
     if (censure) {
+      if (S.defi === "censure") S.defiEchec = true;
       const deltas = {};
       appliquerEffet({ popularite: -6, confianceMarches: -8, soutien: -10, tensionSociale: 6 }, deltas);
       feedback("Motion de censure adoptée", "mal");
@@ -697,6 +742,19 @@ function pasMacro(q) {
   const oatCible = clamp(D.eco.bund10 + (S.bce - 2) * 0.6 + spread, 0.5, oatPlafond);
   e.oat10 = clamp(e.oat10 + (oatCible - e.oat10) * 0.35 * q, 0.05, oatPlafond);
   S.dep.interets = Math.max(0, S.dep.interets + (e.oat10 / 100 * e.detteMd - S.dep.interets) * 0.03 * q);
+  e.bund10 = (D.eco && D.eco.bund10 != null) ? D.eco.bund10 : (e.bund10 || 0);
+  e.spread = e.oat10 - e.bund10;
+  if (typeof MOTEUR !== "undefined") {
+    const pet = S.contraintes && S.contraintes.petrole;
+    const smicRef = (D.smic && D.smic.brutMensuel) || S.smic || 1;
+    MOTEUR.pasCommerce(e, q, {
+      tarif: (S.contraintes && S.contraintes.commerce && S.contraintes.commerce.tarifs) || 0,
+      petroleEcart: pet ? (pet.prix - pet.hypothese) : 0,
+      exportateur: !!(pet && pet.exportateur),
+      compet: S.smic ? (S.smic / smicRef - 1) : 0
+    });
+    e.perspective = MOTEUR.perspectiveDe(e);
+  }
   majSolde();
   e.detteMd = clamp(e.detteMd + (-(totRec() - totDep())) / 4 * q, 0, Math.max(20000, D.eco.detteMd * 3));
   e.dettePct = e.detteMd / e.pibMd * 100;
@@ -761,6 +819,17 @@ function pasJours(n, sac) {
     programmerSuite(ev);
     sac.push({ cause: ev.cause, statut: "événement", deltas, important: !!ev.important, texte: ev.titre, ton: ev.ton });
     log(ev.titre, ev.ton || "");
+  }
+  if (!S.silenceEvenements && typeof MOTEUR !== "undefined") {
+    const soc = MOTEUR.evenementSocial(S.e, S.tour, S._socialTour);
+    if (soc && soc.titre) {
+      S._socialTour = S.tour;
+      const deltas = {};
+      appliquerEffet(soc.immediat, deltas);
+      programmerSuite(soc);
+      sac.push({ cause: soc.cause, statut: "événement", deltas, important: true, texte: soc.titre, ton: soc.ton });
+      log(soc.titre, soc.ton || "neg", [{ qui: "Intersyndicale", texte: "« Le conflit est dans la rue. Le chiffre d'activité arrivera avec retard. »" }]);
+    }
   }
   const note = pasMacro(q);
   if (note) {
@@ -846,6 +915,8 @@ function avancer(pas) {
   S.recap = { du, au: S.date, pas: libellePas(pas), pause, titre: "Récapitulatif du pas de temps", groupes, residual, avant, apres, lignesJournal, decision: false };
   const entete = `Du ${fmtCourt(du)} au ${fmtCourt(S.date)} (${libellePas(pas)})${pause ? " — pause automatique" : ""}.`;
   log(`${entete} ${lignesJournal.slice(0, 4).join(" · ") || "Indicateurs presque stables."}`, pause ? "neg" : "");
+  verifierBadges();
+  verifierDefi();
   sauver(true);
   if (isBrowser) render();
   return S.recap;
@@ -1221,36 +1292,67 @@ function verifierBadges() {
     feedback("Succès : " + label, "fete");
     S.journal.unshift({ date: S.date, texte: "Succès débloqué : " + label, statut: "succès", prevus: [], decisionDate: S.date });
   };
-  if (S.e.deficitPct <= 3) ajouter("equilibre", "Budget à l'équilibre");
-  if ((S.n493Tenus || 0) >= 3) ajouter("censures", "Survivre à 3 motions de censure");
+  if (S.e.deficitPct <= 3) ajouter("equilibre", "Déficit ramené à 3 %");
+  if ((S.n493Tenus || 0) >= 3) ajouter("censures", "Trois 49.3 sans chute");
   if (S.elu && S.elu.joueur && S.date >= "2032-01-01") ajouter("2032", "Réélu en 2032");
   if (S.e.notation === "AAA") ajouter("aaa", "Note AAA");
+  if (S.e.spread != null && S.e.spread < 1.2 && S.paysId === "fr") ajouter("spread", "Spread OAT-Bund sous 1,2 pt");
+  if (S.e.tensionSociale <= 40 && S.tour > 4) ajouter("rue", "La rue s'apaise");
+  if ((S.badges || []).length >= 4) ajouter("collection", "Quatre succès");
+}
+function libelleDefi(id) {
+  return {
+    deficit: "Ramener le déficit à 3 % du PIB",
+    rue: "Ramener la tension sociale sous 45",
+    spread: "Resserrer le spread OAT-Bund sous 1,2 point",
+    censure: "Faire passer trois 49.3 sans être censuré"
+  }[id] || id;
+}
+function verifierDefi() {
+  if (!S || !S.defi || S.defiGagne || S.defiEchec) return;
+  const ok = (S.defi === "deficit" && S.e.deficitPct <= 3)
+    || (S.defi === "rue" && S.e.tensionSociale < 45)
+    || (S.defi === "spread" && S.e.spread != null && S.e.spread < 1.2)
+    || (S.defi === "censure" && (S.n493Tenus || 0) >= 3);
+  if (!ok) return;
+  S.defiGagne = true;
+  const texte = "Défi réussi : " + libelleDefi(S.defi) + ".";
+  S.journal.unshift({ date: S.date, texte, statut: "défi", prevus: [], decisionDate: S.date });
+  log(texte, "pos");
+  feedback("Défi réussi", "fete");
+  if (isBrowser) montrerBilan();
 }
 function carteReigns() {
   if (!S || S.fini) return "";
-  const sem = S.date;
-  if (S.carteDate === sem) return "";
-  const cartes = [
-    { t: "La rue devant Matignon", d: "Les syndicats demandent un geste tout de suite.", a: "Céder un point de popularité utile", b: "Tenir le cap", ea: { popularite: 2, tensionSociale: -3, confianceMarches: -1 }, eb: { popularite: -2, tensionSociale: 4, confianceMarches: 1 } },
-    { t: "Les marchés ouvrent", d: "Le spread s'élargit avant votre texte.", a: "Rassurer, quitte à déplaire", b: "Ignorer le spread", ea: { confianceMarches: 3, popularite: -1 }, eb: { confianceMarches: -3, tensionSociale: 1 } },
-    { t: "Un allié décroche", d: "Sans un compromis, la semaine parlementaire est morte.", a: "Donner un siège symbolique", b: "Refuser le marchandage", ea: { popularite: 0, tensionSociale: -2 }, eb: { popularite: -1, tensionSociale: 3 } }
-  ];
+  if (S.carteDate === S.date) return "";
+  const cartes = (typeof MOTEUR !== "undefined" && MOTEUR.cartes) ? MOTEUR.cartes() : [];
+  if (!cartes.length) return "";
   const c = cartes[S.tour % cartes.length];
   S._carte = c;
   const boutons = `<button type=button data-reigns="a">${esc(c.a)}</button> <button type=button data-reigns="b">${esc(c.b)}</button>`;
-  return `<div class="carte-choix"><div class=k>Événement</div><h2>${esc(c.t)}</h2><p>${esc(c.d)}</p><div class=row>${boutons}</div></div>`;
+  return `<div class="carte-choix"><div class=k>Dilemme · effet domino</div><h2>${esc(c.t)}</h2><p>${esc(c.d)}</p><div class=row>${boutons}</div><p class=note>Chaque côté a un effet immédiat et une suite datée. Le journal rattache les deux à cette carte.</p></div>`;
 }
 function resoudreCarte(cote) {
   if (!S || !S._carte || S.carteDate === S.date) return;
   const e = cote === "a" ? S._carte.ea : S._carte.eb;
+  const suite = cote === "a" ? S._carte.da : S._carte.db;
   const deltas = {};
   appliquerEffet(e, deltas);
+  const prevus = [];
+  for (const df of suite || []) {
+    const echeance = addDays(S.date, (df.semaines || 4) * 7);
+    S.effets.push({ ...df, echeance, cause: S._carte.t, decisionDate: S.date, fait: false, important: false });
+    prevus.push(`${fmtCourt(echeance)} → ${apercuDiffere(df)}`);
+  }
   S.carteDate = S.date;
   const texte = formaterLigne(S._carte.t, deltas) || S._carte.t;
-  S.journal.unshift({ date: S.date, texte, statut: "choix", prevus: [], decisionDate: S.date });
-  log(texte, (deltas.popularite || 0) < 0 ? "neg" : "pos");
+  S.journal.unshift({ date: S.date, texte, statut: "choix", prevus, decisionDate: S.date });
+  log(texte, (deltas.popularite || 0) < 0 || (deltas.confianceMarches || 0) < 0 ? "neg" : "pos", [
+    { qui: cote === "a" ? "Majorité" : "Opposition", texte: cote === "a" ? "« Le geste est immédiat. La facture est datée. »" : "« Vous avez choisi le conflit. Il ne s'arrête pas ce soir. »" }
+  ]);
   feedback(cote === "a" ? S._carte.a : S._carte.b, (deltas.confianceMarches || 0) < -1 || (deltas.popularite || 0) < -1 ? "mal" : "bien");
   verifierBadges();
+  sauver(true);
   if (isBrowser) render();
 }
 function htmlMouvements(avant, apres) {
@@ -1271,6 +1373,26 @@ function htmlRecap() {
   const tete = r.decision ? esc(r.titre) : `Récapitulatif — ${esc(fmtCourt(r.du))} → ${esc(fmtCourt(r.au))} (${esc(r.pas)})`;
   const mouv = r.decision ? "" : `<p>${htmlMouvements(r.avant, r.apres)}</p>`;
   return `<div class="card recap" id=recap><h2>${tete}</h2>${pause}${mouv}${lignes ? `<ul class=propre>${lignes}</ul>` : ""}</div>`;
+}
+function htmlAlertes() {
+  if (!S) return "";
+  const e = S.e;
+  const puces = [];
+  if (D.id === "fr" && S.soutien < 289) puces.push("Majorité absolue non acquise : " + f0(S.soutien) + " / 289");
+  if (e.deficitPct > 3 && (D.id === "fr" || (D.monnaie && D.monnaie.banque === "BCE"))) puces.push("Déficit " + f1(e.deficitPct) + " % — plafond de 3 %");
+  if ((e.spread != null ? e.spread : 0) > 1.8) puces.push("Spread " + f1(e.spread) + " pt, perspective " + (e.perspective || "stable"));
+  if (e.tensionSociale >= 68) puces.push(e.tensionSociale >= 85 ? "Blocages possibles" : e.tensionSociale >= 76 ? "Manifestations probables" : "Grèves possibles");
+  if (S.regime && S.regime.article16) puces.push("Article 16 en vigueur");
+  if (S.regime && S.regime.parlement === "dissous") puces.push("Assemblée dissoute");
+  if (!puces.length) return "";
+  return `<div class="alerte-bandeau" role="status">${puces.map(p => `<span>${esc(p)}</span>`).join("")}</div>`;
+}
+function htmlBudget() {
+  if (!S) return "";
+  const max = Math.max(1, ...Object.values(S.rec), ...Object.values(S.dep));
+  const barre = (k, v, couleur) => `<div class="budget-ligne"><span>${esc(MISSIONS[k] || k)}</span><span class="budget-piste"><i style="width:${Math.max(4, v / max * 100)}%;background:${couleur}"></i></span><b>${f0(v)}</b></div>`;
+  const solde = totRec() - totDep();
+  return `<h2>Budget en ${esc(monnaie().unite)}</h2><div class="grid budget-grid"><div class=card><b>Recettes ${f0(totRec())}</b>${Object.entries(S.rec).map(([k, v]) => barre(k, v, "#3d8bfd")).join("")}</div><div class=card><b>Dépenses ${f0(totDep())}</b>${Object.entries(S.dep).map(([k, v]) => barre(k, v, k === "interets" ? "#ed2939" : "#f5b700")).join("")}</div></div><p class=note>Solde ${solde >= 0 ? "+" : ""}${f0(solde)} ${esc(monnaie().unite)}. La charge d'intérêts (${f0(S.dep.interets)}) suit l'OAT avec retard : une partie du stock est à taux fixe. Déficit affiché ${f1(S.e.deficitPct)} % du PIB. Balance commerciale ${f0(S.e.balanceMd || 0)} ${esc(monnaie().unite)} — règle de scénario, pas un arrêté des douanes.</p>`;
 }
 function htmlAVenir() {
   const p = (S.effets || []).filter(e => !e.fait).sort((a, b) => a.echeance < b.echeance ? -1 : 1).slice(0, 6);
@@ -1295,13 +1417,14 @@ function render() {
   const vit = $("#vitesse");
   if (vit && document.activeElement !== vit) vit.value = String(S.vitesse || 2);
   const e = S.e;
-  if (view === "dash") page(`<div class="pop-hero ${e.popularite < 30 ? "mauvais" : e.popularite < 45 ? "moyen" : "bon"}"><div class=k>Popularité ${fleche("pop", true)}</div><div class=grand>${f0(e.popularite)}<small>%</small></div><div class=jauge><span style="width:${Math.max(6, Math.min(100, e.popularite / 75 * 100))}%"></span></div></div>
+  if (view === "dash") page(`${htmlAlertes()}<div class="pop-hero ${e.popularite < 30 ? "mauvais" : e.popularite < 45 ? "moyen" : "bon"}"><div class=k>Popularité ${fleche("pop", true)}</div><div class=grand>${f0(e.popularite)}<small>%</small></div><div class=jauge><span style="width:${Math.max(6, Math.min(100, e.popularite / 75 * 100))}%"></span></div></div>
     <p class=note>Statecraft — ${esc(D.nom)}. ${esc(quand)}. ${esc(D.bandeau || "")}</p>
+    ${S.defi ? `<div class="card defi"><b>Défi.</b> ${esc(libelleDefi(S.defi))} ${S.defiGagne ? "<span class=good>Réussi.</span>" : S.defiEchec ? "<span class=bad>Raté.</span>" : "<span class=warn>En cours.</span>"}</div>` : ""}
     ${S.perso ? `<div class=card><b>${esc(S.perso.nom)}</b> — ${esc(labelRole(S.perso.role))}, ${esc(S.perso.parti)}, ${esc(labelIdeo(S.perso.ideologie))}. ${S.executif ? "<span class=good>Exécutif : vous faites votre politique.</span>" : "<span class=warn>Pas d'exécutif : la campagne est dans Carrière.</span>"} <span class=note>Traits : ${esc((S.perso.traits || []).join(", ") || "aucun")}. Programme annoncé : fiscal ${esc((S.perso.programme || {}).fiscal || "stable")}, social ${esc((S.perso.programme || {}).social || "stable")}, institutions ${esc((S.perso.programme || {}).institutions || "statut")}.</span></div>` : ""}
     <div class=grid>${kpi("Croissance " + fleche("pib", true), f1(e.croissance) + " %", e.croissance < 0.5 ? "bad" : "good", Math.max(8, Math.min(100, (e.croissance + 2) * 16)))}${kpi("Inflation " + fleche("inflation", false), f1(e.inflation) + " %", e.inflation > 3 ? "bad" : e.inflation > 2 ? "warn" : "good", Math.min(100, e.inflation * 10))}
     ${kpi("Chômage", f1(e.chomage) + " %", e.chomage > 8 ? "bad" : "")}${kpi("Dette", f1(e.dettePct) + " %", e.dettePct > 100 ? "bad" : "")}${kpi("Déficit", f1(e.deficitPct) + " %", e.deficitPct > 3 ? "bad" : "good")}
-    ${kpi(monnaie().taux, f1(e.oat10) + " %", e.oat10 > 4 ? "bad" : "")}${kpi("Popularité", f0(e.popularite) + " %", e.popularite < 30 ? "bad" : "")}
-    ${kpi("Tension", f0(e.tensionSociale), e.tensionSociale > 60 ? "bad" : "")}${kpi(monnaie().banque, f1(S.bce) + " %")}${kpi("Note", e.notation)}${S.smic ? kpi(D.smic.label || "Salaire minimum", f0(S.smic) + " " + (D.smic.unite || "€")) : ""}${S.smicNet ? kpi("SMIC net", f0(S.smicNet) + " €") : ""}
+    ${kpi(monnaie().taux, f1(e.oat10) + " %", e.oat10 > 4 ? "bad" : "")}${kpi("Spread", f1(e.spread != null ? e.spread : (e.oat10 - (e.bund10 || 0))) + " pt", (e.spread || 0) > 1.8 ? "bad" : "")}${kpi("Balance", f0(e.balanceMd || 0) + " " + esc(monnaie().unite), (e.balanceMd || 0) < 0 ? "bad" : "good")}${kpi("Note " + esc(e.perspective || "stable"), esc(e.notation || "—"), e.perspective === "négative" ? "bad" : "")}${kpi("Charge de la dette", f0(S.dep.interets) + " " + esc(monnaie().unite))}${kpi("PIB", f0(e.pibMd) + " " + esc(monnaie().unite))}${kpi("Popularité", f0(e.popularite) + " %", e.popularite < 30 ? "bad" : "")}
+    ${kpi("Tension", f0(e.tensionSociale), e.tensionSociale > 60 ? "bad" : "")}${kpi(monnaie().banque, f1(S.bce) + " %")}${S.smic ? kpi(D.smic.label || "Salaire minimum", f0(S.smic) + " " + (D.smic.unite || "€")) : ""}${S.smicNet ? kpi("SMIC net", f0(S.smicNet) + " €") : ""}
     ${S.contraintes && S.contraintes.petrole ? kpi(S.contraintes.petrole.label, f0(S.contraintes.petrole.prix) + " $") : ""}
     ${S.contraintes && S.contraintes.sanctions ? kpi("Sanctions", f0(S.contraintes.sanctions.niveau) + "/100", S.contraintes.sanctions.niveau > 50 ? "bad" : "") : ""}
     ${S.contraintes && S.contraintes.change ? kpi(S.contraintes.change.label, f0(S.contraintes.change.indice)) : ""}
@@ -1309,12 +1432,16 @@ function render() {
     ${S.regime ? kpi("Régime", S.regime.constitution + (S.regime.article16 ? " · art. 16" : "") + (S.regime.ue ? "" : " · hors UE") + (S.regime.euro ? "" : " · hors euro"), S.regime.crise > 40 ? "bad" : "") : ""}
     ${S.regime ? kpi("Crise de régime", f0(S.regime.crise) + "/100", S.regime.crise > 40 ? "bad" : "") : ""}
     ${S.regime ? kpi("Rupture d'appareil", f0(S.regime.coup) + "/100", S.regime.coup > 40 ? "bad" : "") : ""}</div>
-    <h2>Évolution</h2><div class=grid style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${[["pib", "Croissance (%)"], ["chomage", "Chômage (%)"], ["inflation", "Inflation (%)"], ["dette", "Dette (% PIB)"], ["deficit", "Déficit (%)"], ["pop", "Popularité (%)"]].map(([k, l]) => `<div class=card><div class=k>${l}</div><canvas data-h="${k}"></canvas></div>`).join("")}</div>
+    ${htmlBudget()}
+    <h2>Évolution du mandat</h2><div class="grid graphes">${[["pib", "Croissance (%)"], ["chomage", "Chômage (%)"], ["inflation", "Inflation (%)"], ["dette", "Dette (% PIB)"], ["deficit", "Déficit (%)"], ["oat", monnaie().tauxCourt || "Taux"], ["spread", "Spread"], ["pop", "Popularité (%)"]].map(([k, l]) => `<div class=card><div class=k>${l}</div><canvas data-h="${k}"></canvas></div>`).join("")}</div>
+    <p><button type=button id=voirBilan>Bilan du moment</button></p>
     ${(S.badges || []).length ? `<h2>Succès</h2><p>${S.badges.map(b => `<span class="badge est">${esc(b)}</span>`).join(" ")}</p>` : ""}
     ${carteReigns()}
     <h2>Une du jour</h2><div class=une><div class=k>JOURNAL FICTIF</div><b>${esc((S.news[0] && S.news[0].t) || "La semaine politique s'ouvre.")}</b></div>
     <h2>Dernières nouvelles</h2>${S.news.slice(0, 4).map(nw).join("")}`);
     document.querySelectorAll("[data-reigns]").forEach(b => b.onclick = () => resoudreCarte(b.dataset.reigns));
+    const voirBilan = $("#voirBilan");
+    if (voirBilan) voirBilan.onclick = () => montrerBilan();
     majFlash();
   if (view === "vie") renderCarriere();
   if (view === "dec") renderDec();
@@ -1327,7 +1454,8 @@ function render() {
     const senat = D.politique.senat;
     page(`<h2>${esc(D.politique.chambreNom || "Assemblée")} — ${D.politique.sieges || ""} sièges</h2><div class=card>${P.map(p => `<div class=row><label>${esc(p.p)}</label><span class=bar style="width:${p.s / maxS * 70}%;background:${p.c}"></span>${p.s}</div>`).join("")}</div>
       ${senat ? `<h2>${esc(senat.nom)}</h2><div class=card>${senat.groupes.map(p => `<div class=row><label>${esc(p.p)}</label><span class=bar style="width:${p.s / senat.sieges * 70}%;background:${p.c || "#4fa3d1"}"></span>${p.s}</div>`).join("")}<p class=note>${esc(senat.note || "")}</p></div>` : ""}
-      <div class=card><p>Soutien estimé du camp au pouvoir : <b>${S.soutien}</b>. ${esc(D.politique.note || "")}</p>
+      <div class=card><p>Soutien estimé du camp au pouvoir : <b>${S.soutien}</b>${D.id === "fr" ? ` / majorité absolue <b>289</b>. ${S.soutien >= 289 ? "<span class=good>Majorité absolue.</span>" : "<span class=bad>Majorité absolue non acquise.</span>"}` : ""}. ${esc(D.politique.note || "")}</p>
+      ${D.id === "fr" ? `<p class=note>Navette : le Sénat amende, la CMP tranche le désaccord, l'Assemblée a le dernier mot sur les lois de finances. Le 49.3 contourne le vote et ouvre une motion de censure à 289 voix. L'article 47 (ordonnances budgétaires) n'a jamais été utilisé sous la Ve. L'article 12 dissout, pas deux fois dans l'année, et pas sous l'article 16. L'article 89 révise. Le RIC et la VIe République ne sont pas dans le texte actuel.</p>` : ""}
       <p class=note>${esc((D.regles && D.regles.modeEmploi) || "Le temps se règle dans la barre du bas.")}</p></div>`);
   }
   if (view === "journal") page(`<h2>Journal des conséquences</h2><p class=note>Chaque ligne rattache un effet à sa cause : décision, événement, ou conjoncture. Les effets différés reviennent à leur date, avec la date de la décision d'origine.</p>
@@ -1339,6 +1467,17 @@ function render() {
   majFlash();
   montrerTuto();
   drawCharts();
+}
+function htmlGardeLive(a, d) {
+  if (typeof MOTEUR === "undefined" || !S || !a) return "";
+  const siege = D.id === "fr" ? decompteCensure(d) : { voix: 0, detail: "" };
+  const diag = MOTEUR.diagnostic({
+    pays: D.id, voix: a.voix, seuil: regles().seuilVote || 200, soutien: S.soutien,
+    majorite: (D.politique && D.politique.majoriteAbsolue) || (D.id === "fr" ? 289 : 0),
+    cc: a.cc || [], senat: S.regime ? S.regime.senat : true,
+    article16: !!(S.regime && S.regime.article16), deficit: S.e.deficitPct, date: S.date, censureVoix: siege.voix
+  });
+  return `<p><b>Faisable, difficile ou bloqué : ${esc(diag.synthese)}.</b></p>` + diag.lignes.map(l => `<div class="garde"><span class="badge ${l.etat === "faisable" ? "est" : l.etat === "bloqué" ? "param" : "modele"}">${esc(l.etat)}</span> <b>${esc(l.domaine)}.</b> ${esc(l.pourquoi)}</div>`).join("") + (D.id === "fr" && siege.detail ? `<p class=note>${esc(siege.detail)}</p>` : "");
 }
 function renderDec() {
   if (S.executif === false) {
@@ -1358,7 +1497,8 @@ function renderDec() {
     ${(D.extra && D.extra.flex === false) ? "" : `<div class=card><div class=row><button type=button id=flex ${S.flexUE ? "disabled" : ""}>Flexibilité européenne (défense)</button><button type=button id=boucl>${S.bouclier ? "Lever" : "Activer"} le bouclier tarifaire</button></div></div>`}
     <div class=card id=est><b>Estimation, avant le vote</b>
       <p>Solde <b class=${a.solde >= 0 ? "good" : "bad"}>${a.solde >= 0 ? "+" : ""}${f1(a.solde)} ${esc(monnaie().unite)}/an</b>. Inflation différée liée à la taxe sur la consommation : ${f1(a.inflation)} pt. Score politique : ${a.voix} (vote dès ${regles().seuilVote || 200}). ${a.cc.map(x => `<span class=bad>${esc(x)}</span>`).join(" ")}</p>
-      <p class=note>Pour +1 point de taxe sur la consommation : popularité −3 pt tout de suite, inflation +0,4 pt à 4 et 8 semaines.</p>
+      <p class=note>Court terme : +1 point de taxe sur la consommation, popularité −3 pt le jour du vote, inflation encore inchangée. Moyen terme : +0,4 pt d'inflation à 4 et 8 semaines, recettes en deux fois. Une dépense ou l'âge légal ont en plus un écho à un an (croissance, chômage, confiance), sans recompter deux fois le même milliard.</p>
+      <div id=garde>${htmlGardeLive(a, d)}</div>
       <div class=row><button class=primary type=button id=vote>${esc((D.regles && D.regles.labelVote) || "Soumettre au vote")}</button><button type=button id=v493>${esc((regles().special && regles().special.label) || "Engager le 49.3")}</button>${D.id === "fr" ? `<button type=button id=art47>Ordonnances article 47</button>` : ""}${regles().veto ? `<button type=button id=veto>${esc(regles().veto.label || "Veto")}</button>` : ""}<button type=button id=raz>Annuler</button></div>
       ${D.id === "fr" ? `<p class=note>49.3 : Faure vote la censure. Le RN ne la vote que si le texte est hostile (TVA en hausse ou coupes fortes). Il faut 289 voix, la majorité absolue. L'article 47, jamais utilisé sous la Ve, ne s'ouvre vraiment qu'après 70 jours sans prononcé. L'Assemblée a rejeté le PLF le 4 novembre : s'en servir quand même est explosif.</p>` : ""}
     </div>`);
@@ -1376,6 +1516,8 @@ function renderDec() {
     if (!est) return;
     const a2 = analyse(d);
     est.querySelector("p").innerHTML = `Solde <b class=${a2.solde >= 0 ? "good" : "bad"}>${a2.solde >= 0 ? "+" : ""}${f1(a2.solde)} ${esc(monnaie().unite)}/an</b>. Inflation différée liée à la taxe sur la consommation : ${f1(a2.inflation)} pt. Score politique : ${a2.voix} (vote dès ${regles().seuilVote || 200}). ${a2.cc.map(x => `<span class=bad>${esc(x)}</span>`).join(" ")}`;
+    const garde = $("#garde");
+    if (garde) garde.innerHTML = htmlGardeLive(a2, d);
   });
   $("#vote").onclick = () => { d.mode = "vote"; voter(); };
   $("#v493").onclick = () => { d.mode = "special"; voter(); };
@@ -1618,22 +1760,39 @@ function renderCreation() {
   if (dateEl) dateEl.textContent = "Créer un personnage";
   if (horloge) horloge.textContent = D.nom;
 }
+function ficheBilan() {
+  const note = (typeof MOTEUR !== "undefined") ? MOTEUR.noteSur20(S) : 10;
+  const titre = (typeof MOTEUR !== "undefined") ? MOTEUR.titreMandat(S, note) : "Mandat";
+  return { note, titre };
+}
 function textePartage(bilan) {
   const url = "https://simulateur-politique-france.onrender.com/";
-  if (!bilan || !S || !D) return "Statecraft — simulateur politique. Jouable tout de suite.\n" + url;
-  return `Statecraft — ${D.nom}\n${S.perso ? S.perso.nom : "Partie"} au ${S.date}\nPopularité ${f0(S.e.popularite)} % · déficit ${f1(S.e.deficitPct)} % · dette ${f1(S.e.dettePct)} %\nSuccès : ${(S.badges || []).join(", ") || "aucun"}\n${url}`;
+  if (!bilan || !S || !D) return "Statecraft — simulateur politique. Jouable tout de suite, sans compte.\n" + url;
+  const b = ficheBilan();
+  const e = S.e;
+  return `Statecraft — ${b.titre}\nNote ${b.note}/20 · ${D.nom}\n${S.perso ? S.perso.nom : "Partie"} au ${S.date}\nCroissance ${f1(e.croissance)} % · inflation ${f1(e.inflation)} % · chômage ${f1(e.chomage)} %\nDéficit ${f1(e.deficitPct)} % · dette ${f1(e.dettePct)} % · ${monnaie().tauxCourt || "taux"} ${f1(e.oat10)} % · spread ${f1(e.spread || 0)} pt\nBalance ${f0(e.balanceMd || 0)} ${monnaie().unite} · popularité ${f0(e.popularite)} %\nSuccès : ${(S.badges || []).join(", ") || "aucun"}\n${url}`;
 }
 function partager(bilan) {
   const text = textePartage(!!bilan);
   const url = "https://simulateur-politique-france.onrender.com/";
-  if (navigator.share) navigator.share({ title: "Statecraft", text, url }).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Texte copié", "bien")).catch(() => {});
+  const fallback = () => modal("Partager", `<p>Copiez ce bilan :</p><textarea readonly id="partageTexte">${esc(text)}</textarea>`);
+  if (navigator.share) {
+    navigator.share({ title: "Statecraft", text, url }).catch(err => { if (!err || err.name !== "AbortError") fallback(); });
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast("Texte copié", "bien")).catch(fallback);
+    return;
+  }
+  fallback();
 }
 function montrerBilan() {
-  if (!isBrowser) return;
+  if (!isBrowser || !S) return;
+  const b = ficheBilan();
+  const e = S.e;
   const d = document.createElement("div");
   d.className = "modal";
-  d.innerHTML = `<div><h2>Bilan de mandat</h2><p>${esc(textePartage(true)).replace(/\n/g, "<br>")}</p><button type=button id=partageBilan>Partager le bilan</button> <button type=button id=fermeBilan>Fermer</button></div>`;
+  d.innerHTML = `<div class="bilan-carte" id="bilanCarte"><p class="kicker">Bilan de mandat</p><h2>${esc(b.titre)}</h2><div class="note-mandat">${b.note}<small>/20</small></div><p>${esc(S.perso ? S.perso.nom : "Partie")} · ${esc(D.nom)} · ${esc(fmtCourt(S.date))}</p><ul class="propre bilan-chiffres"><li>Croissance ${f1(e.croissance)} %</li><li>Inflation ${f1(e.inflation)} %</li><li>Chômage ${f1(e.chomage)} %</li><li>Déficit ${f1(e.deficitPct)} % du PIB</li><li>Dette ${f1(e.dettePct)} %</li><li>${esc(monnaie().taux)} ${f1(e.oat10)} % · spread ${f1(e.spread || 0)} pt</li><li>Balance ${f0(e.balanceMd || 0)} ${esc(monnaie().unite)}</li><li>Popularité ${f0(e.popularite)} %</li></ul><p class=note>Succès : ${esc((S.badges || []).join(", ") || "aucun")}</p><button type=button class=primary id=partageBilan>Partager</button> <button type=button id=fermeBilan>Fermer</button></div>`;
   document.body.appendChild(d);
   d.querySelector("#partageBilan").onclick = () => partager(true);
   d.querySelector("#fermeBilan").onclick = () => d.remove();
@@ -1687,7 +1846,7 @@ function sauveTrouvee() {
 function renderAccueil() {
   const save = sauveTrouvee();
   const marianne = `<svg class="marianne" viewBox="0 0 120 140" aria-hidden="true"><circle cx="60" cy="38" r="22" fill="#f3d5b5"/><path d="M28 36c6-24 58-24 64 0-8 6-16-8-32-8S36 42 28 36z" fill="#ed2939"/><path d="M38 34c8-16 36-16 44 0" fill="none" stroke="#f5b700" stroke-width="4"/><path d="M24 78c8-22 64-22 72 0v48H24z" fill="#002395"/><path d="M24 92h72" stroke="#fff" stroke-width="8"/><circle cx="60" cy="108" r="6" fill="#f5b700"/></svg>`;
-  $("#main").innerHTML = `<section class="accueil">${marianne}<p class="kicker">Le pouvoir, semaine après semaine</p><h1>Statecraft</h1><p class="soustitre-accueil">Élysée : Pouvoir &amp; Chaos</p><p>Un simulateur politique. Les chiffres ont une source. Seuls les candidats à la présidentielle perdent la dernière lettre.</p><div class="accueil-actions"><button type=button class="primary gros" id="jouer">Jouer</button><button type=button class="gros" id="continuer" ${save ? "" : "disabled"}>${save ? "Continuer · " + esc(save.paysId || "fr") + " · " + esc(save.date) : "Continuer"}</button><button type=button class="gros" id="choisirPerso">Choisir son personnage</button><a class="gros lien" href="#pays">Tous les pays</a></div><div id="pays"></div></section>`;
+  $("#main").innerHTML = `<section class="accueil">${marianne}<p class="kicker">Salle de crise</p><h1>Statecraft</h1><p class="soustitre-accueil">Élysée : Pouvoir &amp; Chaos</p><p>Un mandat jouable tout de suite, sans compte. Semaine, mois ou année : le pays répond. Seuls les candidats à la présidentielle perdent la dernière lettre.</p><div class="accueil-actions"><button type=button class="primary gros" id="jouer">Mandat complet</button><button type=button class="gros" id="rapideAccueil">Partie rapide · 1 an</button><button type=button class="gros" id="continuer" ${save ? "" : "disabled"}>${save ? "Continuer · " + esc(save.paysId || "fr") + " · " + esc(save.date) : "Continuer"}</button><button type=button class="gros" id="choisirPerso">Choisir ou créer un personnage</button><a class="gros lien" href="#pays">Tous les pays</a></div><div class="defis"><p class="kicker">Défis</p><button type=button data-defi="deficit">Sous les 3 %</button><button type=button data-defi="rue">Calmer la rue</button><button type=button data-defi="spread">Tenir le spread</button><button type=button data-defi="censure">Survivre au 49.3</button></div><div id="pays"></div></section>`;
   const pays = $("#pays");
   if (pays) {
     const table = tablePays();
@@ -1695,11 +1854,9 @@ function renderAccueil() {
   }
   $("#jouer").onclick = () => { location.href = "?pays=fr&nouveau=1"; };
   $("#choisirPerso").onclick = () => { location.href = "?pays=fr&nouveau=1"; };
-  const rapide = document.createElement("button");
-  rapide.className = "gros";
-  rapide.textContent = "Partie rapide · 1 an";
-  rapide.onclick = () => { location.href = "?pays=fr&nouveau=1&rapide=1"; };
-  $("#jouer").parentElement.appendChild(rapide);
+  const rapideAccueil = $("#rapideAccueil");
+  if (rapideAccueil) rapideAccueil.onclick = () => { location.href = "?pays=fr&nouveau=1&rapide=1"; };
+  document.querySelectorAll("[data-defi]").forEach(b => b.onclick = () => { location.href = "?pays=fr&nouveau=1&defi=" + encodeURIComponent(b.dataset.defi); });
   const outils = document.createElement("div");
   outils.className = "accueil-outils";
   outils.innerHTML = `<button type=button id="installer">Installer l'app</button> <button type=button id="partager">Partager</button> <a class="lien-avis" href="https://github.com/sylvainmucci-rgb/simulateur-politique-france/issues/new">Un avis</a>`;
@@ -1769,10 +1926,11 @@ function boot() {
   try { forcerNouveau = new URLSearchParams(location.search).get("nouveau") === "1"; } catch (e) {}
   if (forcerNouveau) { try { localStorage.removeItem(cleSauvegarde()); } catch (e) {} }
   try { saved = JSON.parse(localStorage.getItem(cleSauvegarde()) || "null"); } catch (e) { saved = null; }
-  if (saved && saved.e && saved.date && saved.journal && saved.effets && saved.paysId === D.id) {
+    if (saved && saved.e && saved.date && saved.journal && saved.effets && saved.paysId === D.id) {
     S = saved; S.lecture = false;
     if (!S.perso) poserPerso(persoIncumbent());
     else if (S.executif == null) S.executif = executifDuRole(S.perso.role);
+    assurerAgregats();
   } else { enCreation = true; lier(); return; }
   lier();
 }
@@ -1789,6 +1947,8 @@ function lier() {
   $("#reset").onclick = () => { if (typeof confirm === "function" && !confirm("Recommencer ?")) return; arreterLecture(); try { localStorage.removeItem(cleSauvegarde()); } catch (e) {} S = null; enCreation = !!idDemande(); view = "dash"; render(); };
   const plus = $("#plusNav");
   if (plus) plus.onclick = () => document.body.classList.toggle("nav-ouverte");
+  const outilsBtn = $("#outilsBtn");
+  if (outilsBtn) outilsBtn.onclick = () => document.body.classList.toggle("outils-ouverts");
   const sonBtn = $("#sonBtn");
   if (sonBtn) {
     const majSon = () => { sonBtn.textContent = localStorage.getItem("simfr_son") === "1" ? "Sons : oui" : "Sons : non"; };

@@ -1,0 +1,16 @@
+# Site statique, sans build. Ce fichier ne modifie pas le service Render déjà
+# en ligne tant qu'un Blueprint n'est pas synchronisé depuis le tableau de bord.
+# Il permet à un fork de recréer le même hébergement.
+services:
+  - type: web
+    name: statecraft
+    runtime: static
+    buildCommand: echo Statecraft
+    staticPublishPath: .
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

@@ -1,5 +1,5 @@
-// Personnalités jouables. La dernière lettre du nom de famille est enlevée.
-// Un personnage créé par le joueur garde le nom saisi.
+// Personnalités jouables. Seuls les candidats à la présidentielle française perdent la dernière lettre.
+// Les autres personnalités gardent leur nom. Un personnage créé garde le nom saisi.
 window.CARRIERE = {
   ordre: ["us", "gb", "ru", "br", "il", "ir", "de", "cn", "in", "fr", "it", "jp", "ca", "mx", "es", "tr"],
   figures: {
@@ -18,62 +18,62 @@ window.CARRIERE = {
       { nom: "François Ruffi", parti: "Gauche", ideologie: "gauche", role: "chef", traits: ["orateur"], popularite: 16 }
     ],
     us: [
-      { nom: "Donal Trum", parti: "Républicains", ideologie: "souverainiste", role: "president", traits: ["orateur", "tribune"], popularite: 43, defaut: true },
-      { nom: "Kamala Harri", parti: "Démocrates", ideologie: "centre", role: "chef", traits: ["orateur"], popularite: 40 },
-      { nom: "Hakeem Jeffrie", parti: "Démocrates", ideologie: "centre", role: "depute", traits: ["negociateur"], popularite: 32 }
+      { nom: "Donald Trump", parti: "Républicains", ideologie: "souverainiste", role: "president", traits: ["orateur", "tribune"], popularite: 43, defaut: true },
+      { nom: "Kamala Harris", parti: "Démocrates", ideologie: "centre", role: "chef", traits: ["orateur"], popularite: 40 },
+      { nom: "Hakeem Jeffries", parti: "Démocrates", ideologie: "centre", role: "depute", traits: ["negociateur"], popularite: 32 }
     ],
     gb: [
-      { nom: "Keir Starm", parti: "Travaillistes", ideologie: "centre", role: "premier", traits: ["gestionnaire"], popularite: 30, defaut: true },
-      { nom: "Kemi Badeno", parti: "Conservateurs", ideologie: "droite", role: "chef", traits: ["rigoriste"], popularite: 28 },
-      { nom: "Nige Farag", parti: "Reform", ideologie: "souverainiste", role: "chef", traits: ["orateur", "tribune"], popularite: 32 },
-      { nom: "Ed Dave", parti: "Libéraux-démocrates", ideologie: "liberal", role: "depute", traits: ["negociateur"], popularite: 26 }
+      { nom: "Keir Starmer", parti: "Travaillistes", ideologie: "centre", role: "premier", traits: ["gestionnaire"], popularite: 30, defaut: true },
+      { nom: "Kemi Badenoch", parti: "Conservateurs", ideologie: "droite", role: "chef", traits: ["rigoriste"], popularite: 28 },
+      { nom: "Nigel Farage", parti: "Reform", ideologie: "souverainiste", role: "chef", traits: ["orateur", "tribune"], popularite: 32 },
+      { nom: "Ed Davey", parti: "Libéraux-démocrates", ideologie: "liberal", role: "depute", traits: ["negociateur"], popularite: 26 }
     ],
     ru: [
-      { nom: "Vladimi Puti", parti: "Pouvoir", ideologie: "souverainiste", role: "president", traits: ["gestionnaire"], popularite: 70, defaut: true }
+      { nom: "Vladimir Putin", parti: "Pouvoir", ideologie: "souverainiste", role: "president", traits: ["gestionnaire"], popularite: 70, defaut: true }
     ],
     br: [
-      { nom: "Lui Ináci Lul", parti: "PT", ideologie: "gauche", role: "president", traits: ["negociateur", "orateur"], popularite: 42, defaut: true },
-      { nom: "Jai Bolsonar", parti: "PL", ideologie: "droite", role: "chef", traits: ["tribune"], popularite: 36 }
+      { nom: "Luiz Inácio Lula", parti: "PT", ideologie: "gauche", role: "president", traits: ["negociateur", "orateur"], popularite: 42, defaut: true },
+      { nom: "Jair Bolsonaro", parti: "PL", ideologie: "droite", role: "chef", traits: ["tribune"], popularite: 36 }
     ],
     il: [
-      { nom: "Benjami Netanya", parti: "Likoud", ideologie: "droite", role: "premier", traits: ["negociateur"], popularite: 38, defaut: true },
-      { nom: "Yai Lapi", parti: "Yesh Atid", ideologie: "centre", role: "chef", traits: ["orateur"], popularite: 30 }
+      { nom: "Benjamin Netanyahu", parti: "Likoud", ideologie: "droite", role: "premier", traits: ["negociateur"], popularite: 38, defaut: true },
+      { nom: "Yair Lapid", parti: "Yesh Atid", ideologie: "centre", role: "chef", traits: ["orateur"], popularite: 30 }
     ],
     ir: [
-      { nom: "Massou Pezeshkia", parti: "Réformateur", ideologie: "centre", role: "president", traits: ["negociateur"], popularite: 35, defaut: true }
+      { nom: "Masoud Pezeshkian", parti: "Réformateur", ideologie: "centre", role: "president", traits: ["negociateur"], popularite: 35, defaut: true }
     ],
     de: [
-      { nom: "Friedric Mer", parti: "CDU/CSU", ideologie: "droite", role: "premier", traits: ["gestionnaire", "rigoriste"], popularite: 34, defaut: true }
+      { nom: "Friedrich Merz", parti: "CDU/CSU", ideologie: "droite", role: "premier", traits: ["gestionnaire", "rigoriste"], popularite: 34, defaut: true }
     ],
     cn: [
-      { nom: "Xi Jinpin", parti: "Parti", ideologie: "souverainiste", role: "president", traits: ["gestionnaire"], popularite: 60, defaut: true }
+      { nom: "Xi Jinping", parti: "Parti", ideologie: "souverainiste", role: "president", traits: ["gestionnaire"], popularite: 60, defaut: true }
     ],
     in: [
-      { nom: "Narend Mod", parti: "BJP", ideologie: "souverainiste", role: "premier", traits: ["orateur"], popularite: 48, defaut: true }
+      { nom: "Narendra Modi", parti: "BJP", ideologie: "souverainiste", role: "premier", traits: ["orateur"], popularite: 48, defaut: true }
     ],
     it: [
-      { nom: "Giorgia Melon", parti: "Fratelli d'Italia", ideologie: "droite", role: "premier", traits: ["orateur", "negociateur"], popularite: 40, defaut: true },
-      { nom: "Elly Schlei", parti: "Parti démocrate", ideologie: "gauche", role: "chef", traits: ["orateur"], popularite: 28 },
-      { nom: "Matteo Salvin", parti: "Ligue", ideologie: "souverainiste", role: "chef", traits: ["tribune"], popularite: 30 }
+      { nom: "Giorgia Meloni", parti: "Fratelli d'Italia", ideologie: "droite", role: "premier", traits: ["orateur", "negociateur"], popularite: 40, defaut: true },
+      { nom: "Elly Schlein", parti: "Parti démocrate", ideologie: "gauche", role: "chef", traits: ["orateur"], popularite: 28 },
+      { nom: "Matteo Salvini", parti: "Ligue", ideologie: "souverainiste", role: "chef", traits: ["tribune"], popularite: 30 }
     ],
     jp: [
-      { nom: "Sanae Takaich", parti: "PLD", ideologie: "droite", role: "premier", traits: ["orateur"], popularite: 48, defaut: true },
-      { nom: "Yoshihiko Nod", parti: "Réformistes centristes", ideologie: "centre", role: "chef", traits: ["gestionnaire"], popularite: 24 }
+      { nom: "Sanae Takaichi", parti: "PLD", ideologie: "droite", role: "premier", traits: ["orateur"], popularite: 48, defaut: true },
+      { nom: "Yoshihiko Noda", parti: "Réformistes centristes", ideologie: "centre", role: "chef", traits: ["gestionnaire"], popularite: 24 }
     ],
     ca: [
-      { nom: "Mark Carne", parti: "Libéraux", ideologie: "centre", role: "premier", traits: ["gestionnaire"], popularite: 42, defaut: true },
-      { nom: "Pierre Poilievr", parti: "Conservateurs", ideologie: "droite", role: "chef", traits: ["orateur", "rigoriste"], popularite: 40 },
-      { nom: "Yves-François Blanche", parti: "Bloc québécois", ideologie: "souverainiste", role: "depute", traits: ["negociateur"], popularite: 22 }
+      { nom: "Mark Carney", parti: "Libéraux", ideologie: "centre", role: "premier", traits: ["gestionnaire"], popularite: 42, defaut: true },
+      { nom: "Pierre Poilievre", parti: "Conservateurs", ideologie: "droite", role: "chef", traits: ["orateur", "rigoriste"], popularite: 40 },
+      { nom: "Yves-François Blanchet", parti: "Bloc québécois", ideologie: "souverainiste", role: "depute", traits: ["negociateur"], popularite: 22 }
     ],
     mx: [
-      { nom: "Claudia Sheinbau", parti: "Morena", ideologie: "gauche", role: "president", traits: ["gestionnaire"], popularite: 50, defaut: true }
+      { nom: "Claudia Sheinbaum", parti: "Morena", ideologie: "gauche", role: "president", traits: ["gestionnaire"], popularite: 50, defaut: true }
     ],
     es: [
-      { nom: "Pedro Sánche", parti: "PSOE", ideologie: "gauche", role: "premier", traits: ["negociateur"], popularite: 32, defaut: true },
-      { nom: "Alberto Núñez Feijó", parti: "PP", ideologie: "droite", role: "chef", traits: ["gestionnaire"], popularite: 34 }
+      { nom: "Pedro Sánchez", parti: "PSOE", ideologie: "gauche", role: "premier", traits: ["negociateur"], popularite: 32, defaut: true },
+      { nom: "Alberto Núñez Feijóo", parti: "PP", ideologie: "droite", role: "chef", traits: ["gestionnaire"], popularite: 34 }
     ],
     tr: [
-      { nom: "Recep Tayyip Erdoğa", parti: "AKP", ideologie: "souverainiste", role: "president", traits: ["orateur", "tribune"], popularite: 45, defaut: true }
+      { nom: "Recep Tayyip Erdoğan", parti: "AKP", ideologie: "souverainiste", role: "president", traits: ["orateur", "tribune"], popularite: 45, defaut: true }
     ]
   }
 };

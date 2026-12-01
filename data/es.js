@@ -45,12 +45,12 @@ COUNTRIES.es = {
   },
   election: { date: "2026-11-29", label: "Congrès (échéance attendue, UIP)", type: "legislatives", familleFavorisee: "PP", finSiDefaite: false, suite: { date: "2030-11-29", label: "Congrès suivant", type: "legislatives", familleFavorisee: "PP" } },
   candidats: [
-    { n: "Pedro Sánche", p: "PSOE", base: 30, c: "#922b21", joueur: true },
-    { n: "Alberto Núñez Feijó", p: "PP", base: 32, c: "#1a5276" },
-    { n: "Santiago Abasca", p: "Vox", base: 12, c: "#1c2833" },
-    { n: "Yolanda Dí", p: "Sumar", base: 8, c: "#8e44ad" }
+    { n: "Pedro Sánchez", p: "PSOE", base: 30, c: "#922b21", joueur: true },
+    { n: "Alberto Núñez Feijóo", p: "PP", base: 32, c: "#1a5276" },
+    { n: "Santiago Abascal", p: "Vox", base: 12, c: "#1c2833" },
+    { n: "Yolanda Díaz", p: "Sumar", base: 8, c: "#8e44ad" }
   ],
-  noteCandidats: "Noms tronqués. Sánche est le président du gouvernement du scénario. L'échéance du 29 novembre 2026 est celle qu'indiquait l'UIP comme date attendue, pas un scrutin déjà tenu.",
+  noteCandidats: "Noms complets : la troncature est réservée aux candidats à la présidentielle française. Sánchez est le président du gouvernement du scénario. L'échéance du 29 novembre 2026 est celle qu'indiquait l'UIP comme date attendue, pas un scrutin déjà tenu.",
   contraintes: {
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }
   },

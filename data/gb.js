@@ -45,12 +45,12 @@ COUNTRIES.gb = {
   },
   election: { date: "2029-05-02", label: "Communes 2029 (scénario)", type: "legislatives", familleFavorisee: "Conservateurs", finSiDefaite: false },
   candidats: [
-    { n: "Keir Starm", p: "Travaillistes", base: 34, c: "#922b21", joueur: true },
-    { n: "Kemi Badeno", p: "Conservateurs", base: 24, c: "#1a5276" },
-    { n: "Nige Farag", p: "Reform", base: 16, c: "#1c2833" },
-    { n: "Ed Dave", p: "Libéraux-démocrates", base: 12, c: "#f4d03f" }
+    { n: "Keir Starmer", p: "Travaillistes", base: 34, c: "#922b21", joueur: true },
+    { n: "Kemi Badenoch", p: "Conservateurs", base: 24, c: "#1a5276" },
+    { n: "Nigel Farage", p: "Reform", base: 16, c: "#1c2833" },
+    { n: "Ed Davey", p: "Libéraux-démocrates", base: 12, c: "#f4d03f" }
   ],
-  noteCandidats: "Noms tronqués. Ce n'est pas le champ officiel de 2029. Starm est le Premier ministre issu de 2024 dans le scénario.",
+  noteCandidats: "Noms complets. Ce n'est pas le champ officiel de 2029. Starmer est le Premier ministre issu de 2024 dans le scénario.",
   contraintes: {
     change: { indice: 100, depart: 100, fragile: false, label: "Indice de la livre (100 = départ)" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }
