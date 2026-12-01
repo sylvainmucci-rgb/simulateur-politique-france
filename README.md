@@ -16,6 +16,12 @@ Sur téléphone, la navigation principale est en bas. Les outils (sauver, partag
 
 ![Tableau de bord](images/tableau-desktop.png)
 
+L'hémicycle suit les effectifs des groupes. Le trait doré marque la majorité absolue (289 à l'Assemblée). Sur un texte, les sièges passent au pour, au contre, à l'abstention ou à la censure.
+
+![Hémicycle](images/hemicycle-desktop.png)
+
+![Courbes du mandat sur téléphone](images/courbes-mobile.png)
+
 ![Une décision sur téléphone](images/decision-mobile.png)
 
 ![Bilan partageable](images/bilan-desktop.png)
@@ -26,7 +32,11 @@ Sur téléphone, la navigation principale est en bas. Les outils (sauver, partag
 - **Partie rapide** dure un an, puis propose un bilan.
 - **Défis** : ramener le déficit à 3 % du PIB, calmer la rue, tenir le spread, survivre à trois 49.3.
 - **Continuer** reprend la partie enregistrée dans ce navigateur (sauvegarde automatique).
-- **Personnage** : une personnalité, ou un nom, un parti et un programme créés. Au pouvoir, vous votez. Sans l'exécutif, la campagne, les alliances et l'investiture sont le chemin.
+- **Personnage** : une personnalité, ou un nom, un parti et un programme créés. **Commencer au pouvoir**, ou **partir de zéro** : meetings, débat, levée de fonds, sondages, puis un scrutin.
+- **Parlement** : hémicycle, et, après une dissolution, une campagne de quatre semaines qui recompose vraiment les groupes.
+- **Régime** : article 16 (les conditions sont dites), RIC ou votations, VIe République avec une constituante dont les choix changent le vote et peuvent abolir le 49.3.
+- **Retraites** : âge, annuités, cotisations, capitalisation, et le solde du régime à 1, 5 et 10 ans.
+- **Une** : la manchette suit la crise, le 49.3, la réforme ou la censure, et se partage.
 - Au premier tableau de bord, une prise en main en quatre étapes explique le temps, les décisions, les programmes et l'actu. Elle ne revient pas.
 
 Les chiffres de départ ont une source, dans l'onglet Sources. Une estimation est écrite comme telle. Chaque décision affiche ce qui est faisable, difficile ou bloqué : Assemblée (289 voix), Sénat et CMP, 49.3, article 47, Constitution, droit de l'UE.

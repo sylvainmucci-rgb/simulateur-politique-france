@@ -199,8 +199,208 @@
     return { immediat: e || {}, differe: d || [] };
   }
 
+  function xml(s) {
+    return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+  }
+  function rangGroupe(nom) {
+    const x = (nom || "").toLowerCase();
+    if (/lfi|insoumis/.test(x)) return 0;
+    if (/pcf|gdr|commun/.test(x)) return 1;
+    if (/écolog|ecolo|vert|green/.test(x)) return 2;
+    if (/\bps\b|socialiste|travaill|labour|démocrate|democrat|morena|psoe|sumar/.test(x)) return 3;
+    if (/liot|divers|centre|vacant/.test(x)) return 4;
+    if (/ensemble|renaissance|horizons|modem|libéral/.test(x)) return 5;
+    if (/\blr\b|républicain|republican|conserv|cdu|droite|pp\b/.test(x)) return 6;
+    if (/rn|rassemblement|reform|souverain|afd|lega|likoud/.test(x)) return 7;
+    return 4;
+  }
+  function ordreHemicycle(groupes) {
+    return (groupes || []).map(g => ({ p: g.p, s: Math.max(0, Math.round(n(g.s))), c: g.c || "#4fa3d1" })).filter(g => g.s > 0).sort((a, b) => rangGroupe(a.p) - rangGroupe(b.p) || a.p.localeCompare(b.p, "fr"));
+  }
+  function groupeDuJoueur(parti, groupes) {
+    const liste = groupes || [];
+    if (!parti) return null;
+    const direct = liste.find(g => g.p === parti || (parti.length > 2 && (g.p.indexOf(parti) >= 0 || parti.indexOf(g.p) >= 0)));
+    if (direct) return direct.p;
+    const p = parti.toLowerCase();
+    if (/renaissance|horizons|modem|ensemble/.test(p)) {
+      const e = liste.find(g => /ensemble/i.test(g.p));
+      if (e) return e.p;
+    }
+    if (/^lr$|les républicains|républicain/.test(p) && !/us|américain/.test(p)) {
+      const e = liste.find(g => /^LR\b/i.test(g.p));
+      if (e) return e.p;
+    }
+    return null;
+  }
+  function postureGroupes(groupes, ctx) {
+    const c = ctx || {};
+    const hostile = n(c.tvaDelta) > 0.2 || !!c.coupes;
+    const joueur = groupeDuJoueur(c.partiJoueur, groupes);
+    const allies = c.alliances || [];
+    return ordreHemicycle(groupes).map(g => {
+      if (c.mode === "composition") return { p: g.p, s: g.s, c: g.c, vote: "siege" };
+      const low = g.p.toLowerCase();
+      const allie = g.p === joueur || allies.indexOf(g.p) >= 0;
+      let vote = "abstention";
+      const gauche = /ps|lfi|écolog|ecolo|pcf|gdr/.test(low);
+      const rn = /\brn\b|rassemblement/.test(low);
+      if (c.pays === "fr" && c.mode === "493") vote = (gauche || (rn && hostile)) ? "censure" : "subit";
+      else if (allie) vote = "pour";
+      else if (c.pays === "fr" && gauche) vote = (hostile || n(c.ageDelta) > 0.2) ? "contre" : (c.haussesSociales ? "pour" : "abstention");
+      else if (c.pays === "fr" && rn) vote = hostile ? "contre" : "abstention";
+      else if (c.pays === "fr" && /^lr\b|républicain/.test(low)) vote = (n(c.ageDelta) > 0.2 || n(c.tvaDelta) > 0.2) ? "pour" : (c.haussesSociales ? "contre" : "abstention");
+      else if (allie) vote = "pour";
+      return { p: g.p, s: g.s, c: g.c, vote };
+    });
+  }
+  function hemicycle(groupes, opts) {
+    const o = opts || {};
+    const ranges = postureGroupes(groupes, o);
+    const total = ranges.reduce((a, g) => a + g.s, 0) || 1;
+    const majorite = Math.round(n(o.majorite, o.pays === "fr" ? 289 : Math.floor(total / 2) + 1));
+    const rows = total > 400 ? 7 : 5;
+    const counts = [];
+    let left = total;
+    for (let r = 0; r < rows; r++) {
+      const k = Math.max(1, Math.round(left / (rows - r)));
+      counts.push(Math.min(k, left));
+      left -= counts[r];
+    }
+    if (left > 0) counts[counts.length - 1] += left;
+    const teinte = { contre: "#8a3034", abstention: "#5c6b7a", censure: "#ed2939" };
+    let si = 0;
+    const dots = [];
+    const cx = 200, cy = 198;
+    for (let r = 0; r < rows; r++) {
+      const nb = counts[r];
+      const radius = 52 + r * (rows > 5 ? 20 : 26);
+      for (let k = 0; k < nb; k++) {
+        let curseur = si;
+        let g = ranges[0];
+        let acc = 0;
+        for (const gr of ranges) { if (curseur < acc + gr.s) { g = gr; break; } acc += gr.s; }
+        const t = nb === 1 ? 0.5 : k / (nb - 1);
+        const ang = Math.PI * (1 - t);
+        const x = cx + Math.cos(ang) * radius;
+        const y = cy - Math.sin(ang) * radius;
+        const fill = (g && teinte[g.vote]) || (g && g.c) || "#4fa3d1";
+        dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rows > 5 ? 2.15 : 3.1}" fill="${xml(fill)}"><title>${xml(g ? g.p + " · " + g.vote : "")}</title></circle>`);
+        si++;
+      }
+    }
+    const tMaj = total <= 1 ? 0.5 : Math.min(0.98, (majorite - 1) / (total - 1));
+    const angM = Math.PI * (1 - tMaj);
+    const x2 = cx + Math.cos(angM) * (52 + (rows - 1) * (rows > 5 ? 20 : 26) + 8);
+    const y2 = cy - Math.sin(angM) * (52 + (rows - 1) * (rows > 5 ? 20 : 26) + 8);
+    const comptes = { pour: 0, contre: 0, abstention: 0, censure: 0, subit: 0 };
+    ranges.forEach(g => { comptes[g.vote] = (comptes[g.vote] || 0) + g.s; });
+    const svg = `<svg class="hemicycle" viewBox="0 0 400 220" role="img" aria-label="Hémicycle">
+      <line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#f5b700" stroke-width="1.4" stroke-dasharray="3 2"/>
+      <text x="${x2.toFixed(1)}" y="${Math.max(12, y2 - 4).toFixed(1)}" fill="#f5b700" font-size="11" font-family="system-ui,sans-serif" text-anchor="middle">${majorite}</text>
+      ${dots.join("")}
+    </svg>`;
+    return { svg, ranges, total, majorite, comptes };
+  }
+  function repartirSieges(weights, total) {
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const exact = weights.map(w => w / sum * total);
+    const seats = exact.map(x => Math.floor(x));
+    let left = total - seats.reduce((a, b) => a + b, 0);
+    exact.map((x, i) => ({ i, f: x - Math.floor(x) })).sort((a, b) => b.f - a.f).forEach(o => { if (left > 0) { seats[o.i]++; left--; } });
+    return seats;
+  }
+  function recomposer(groupes, ctx) {
+    const c = ctx || {};
+    const base = (groupes || []).map(g => ({ p: g.p, s: Math.max(0, Math.round(n(g.s))), c: g.c || "#4fa3d1" })).filter(g => g.s > 0);
+    const total = base.reduce((a, g) => a + g.s, 0) || 1;
+    const items = base.map(g => ({ ...g }));
+    const joueur = groupeDuJoueur(c.partiJoueur, items);
+    if (c.partiJoueur && !joueur) items.push({ p: c.partiJoueur, s: 1, c: "#f5b700" });
+    const allies = c.alliances || [];
+    const weights = items.map(g => {
+      let w = Math.max(1, g.s);
+      const low = g.p.toLowerCase();
+      if (g.p === joueur || g.p === c.partiJoueur || allies.indexOf(g.p) >= 0) w *= 1 + n(c.bonus) / 35 + (n(c.popularite, 30) - 28) / 140;
+      if (/lfi|écolog|ecolo|pcf|\bps\b/.test(low) && n(c.tension) > 60) w *= 1.12;
+      if (/rn|rassemblement/.test(low) && n(c.tension) > 52) w *= 1.08;
+      if (/ensemble/.test(low) && n(c.popularite, 40) < 30) w *= 0.84;
+      return Math.max(0.4, w);
+    });
+    let seats = repartirSieges(weights, total);
+    if (!c.proportionnelle) {
+      let imax = 0;
+      seats.forEach((s, i) => { if (s > seats[imax]) imax = i; });
+      let bonus = Math.round(total * 0.05);
+      for (let guard = 0; bonus > 0 && guard < 400; guard++) {
+        let j = -1;
+        seats.forEach((s, i) => { if (i !== imax && s > 4 && (j < 0 || s > seats[j])) j = i; });
+        if (j < 0) break;
+        seats[j]--; seats[imax]++; bonus--;
+      }
+    }
+    const somme = seats.reduce((a, b) => a + b, 0);
+    if (somme !== total && seats.length) seats[0] += total - somme;
+    return items.map((g, i) => ({ p: g.p, s: seats[i], c: g.c })).filter(g => g.s > 0);
+  }
+  function projectionRetraites(base, proj) {
+    const b = base || {};
+    const p = proj || {};
+    const dAge = n(p.age) - n(b.age);
+    const dAnn = n(p.annuites) - n(b.annuites);
+    const dCot = (n(p.cotisation, 100) - n(b.cotisation, 100)) / 100;
+    const dCap = n(p.capitalisation) - n(b.capitalisation);
+    const solde = n(b.deficitMd, -6.6);
+    const y1 = solde + dAge * 8 + dAnn * 1.6 + dCot * 45 - dCap * 18;
+    const y5 = solde + dAge * 18 + dAnn * 4 + dCot * 38 - dCap * 32;
+    const y10 = solde + dAge * 26 + dAnn * 6.5 + dCot * 32 - dCap * 44;
+    const tension = Math.max(0, dAge) * 8 + Math.max(0, -dAnn) * 1.2 + Math.max(0, dCot) * 10 + Math.max(0, dCap) * 14;
+    return { y1, y5, y10, tension, dAge, dAnn, dCot, dCap, solde };
+  }
+  function manchette(s) {
+    const G = (s && s.regime) || {};
+    const e = (s && s.e) || {};
+    const news = (s && s.news && s.news[0] && s.news[0].t) || "";
+    if (s && s.uneTitre) return { kicker: s.uneKicker || "MANDAT", titre: s.uneTitre, chapo: s.uneChapo || "" };
+    if (G.constitution === "VI") return { kicker: "CONSTITUANTE", titre: "La VIe République est sur la table", chapo: "Le scrutin, la confiance et le référendum peuvent changer. Tant que la constituante n'a pas tranché, l'ancien 49.3 existe encore." };
+    if (G.article16) return { kicker: "POUVOIRS EXCEPTIONNELS", titre: "L'article 16 est en vigueur", chapo: G.article16Conditions ? "Menace grave retenue par le modèle. Le Conseil constitutionnel est consulté et statue d'office après soixante jours. La dissolution est interdite." : "Les deux conditions — menace grave et immédiate, et interruption des pouvoirs publics — ne sont pas réunies. L'acte est posé, et il se paie." };
+    if (G.parlement === "dissous") return { kicker: "DISSOLUTION", titre: "L'Assemblée est dissoute", chapo: "Quatre semaines de campagne. L'hémicycle sera recomposé, pas seulement un curseur de soutien." };
+    if (n(e.tensionSociale) >= 75) return { kicker: "LA RUE", titre: "Le pays se bloque", chapo: news || "Grèves, manifestations ou blocages tiennent la semaine." };
+    if ((s && s.n493) > 0) return { kicker: "49.3", titre: "La responsabilité du gouvernement est engagée", chapo: "La censure se compte à 289 voix. Le texte, lui, suit son calendrier." };
+    return { kicker: "SALLE DE CRISE", titre: news ? String(news).slice(0, 140) : "La semaine politique s'ouvre", chapo: (s && s.perso && s.perso.nom) ? s.perso.nom + " est en fonction." : "Le mandat est ouvert." };
+  }
+  function courbeSVG(label, values, hautBon) {
+    const vals = (values || []).slice(-72);
+    const w = 320, h = 86, pad = 8;
+    if (!vals.length) return `<div class="card courbe"><div class="k">${xml(label)}</div><p class="note">En attente du premier pas de temps.</p></div>`;
+    const mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    const span = (mx - mn) || 1;
+    const coords = vals.map((v, i) => {
+      const x = vals.length < 2 ? w / 2 : pad + i / (vals.length - 1) * (w - pad * 2);
+      const y = h - pad - (v - mn) / span * (h - pad * 2);
+      return [x, y];
+    });
+    const pts = coords.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+    const last = vals[vals.length - 1];
+    const prev = vals.length > 1 ? vals[vals.length - 2] : last;
+    const monte = last >= vals[0];
+    const bon = hautBon ? monte : !monte;
+    const stroke = bon ? "#55efc4" : "#ff7675";
+    const point = coords.length < 2 ? `<circle cx="${coords[0][0].toFixed(1)}" cy="${coords[0][1].toFixed(1)}" r="4" fill="${stroke}"/>` : "";
+    return `<div class="card courbe"><div class="k">${xml(label)}</div><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${xml(label)}"><polyline fill="none" stroke="${stroke}" stroke-width="2.5" points="${pts}"/>${point}</svg><b>${xml(String(Math.round(last * 10) / 10).replace(".", ","))}</b></div>`;
+  }
+  function themesReferendum() {
+    return [
+      { id: "retraites", label: "Retraites", oui: { popularite: -1, tensionSociale: 5, confianceMarches: 2 }, non: { popularite: 1, tensionSociale: -1, confianceMarches: -1 } },
+      { id: "fiscal", label: "Impôt et déficit", oui: { popularite: -3, confianceMarches: 3, tensionSociale: 2 }, non: { popularite: 2, confianceMarches: -2 } },
+      { id: "institutions", label: "Institutions", oui: { popularite: 1, confianceMarches: -3, tensionSociale: 4 }, non: { popularite: -1, confianceMarches: 1 } },
+      { id: "climat", label: "Énergie et climat", oui: { popularite: 1, tensionSociale: 2, confianceMarches: -1 }, non: { popularite: -1 } }
+    ];
+  }
+
   root.MOTEUR = {
     spreadPoints, pasCommerce, perspectiveDe, diagnostic, htmlDiagnostic,
-    evenementSocial, cartes, noteSur20, titreMandat, apercuCarte
+    evenementSocial, cartes, noteSur20, titreMandat, apercuCarte,
+    ordreHemicycle, groupeDuJoueur, postureGroupes, hemicycle, recomposer, projectionRetraites, manchette, courbeSVG, themesReferendum
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);
