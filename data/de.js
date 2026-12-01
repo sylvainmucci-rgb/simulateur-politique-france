@@ -48,12 +48,12 @@ COUNTRIES.de = {
   },
   election: { date: "2029-09-23", label: "Bundestag 2029 (scénario)", type: "legislatives", familleFavorisee: "AfD", finSiDefaite: false },
   candidats: [
-    { n: "Friedric Mer", p: "CDU/CSU", base: 30, c: "#1a5276", joueur: true },
-    { n: "Liste Af", p: "AfD", base: 22, c: "#1c2833" },
-    { n: "Liste SP", p: "SPD", base: 16, c: "#922b21" },
+    { n: "Friedrich Merz", p: "CDU/CSU", base: 30, c: "#1a5276", joueur: true },
+    { n: "Liste AfD", p: "AfD", base: 22, c: "#1c2833" },
+    { n: "Liste SPD", p: "SPD", base: 16, c: "#922b21" },
     { n: "Liste verte", p: "Verts", base: 12, c: "#196f3d" }
   ],
-  noteCandidats: "Noms tronqués. Merz est le chancelier issu du scrutin de février 2025 dans le scénario. Les listes de 2029 ne sont pas une prévision.",
+  noteCandidats: "Noms complets. Merz est le chancelier issu du scrutin de février 2025 dans le scénario. Les listes de 2029 ne sont pas une prévision.",
   contraintes: {
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }
   },

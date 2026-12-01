@@ -45,11 +45,11 @@ COUNTRIES.br = {
   },
   election: { date: "2030-10-06", label: "Présidentielle 2030 (scénario)", type: "presidentielle", familleFavorisee: "Opposition", finSiDefaite: true },
   candidats: [
-    { n: "Lui Ináci Lul", p: "PT", base: 40, c: "#c0392b", joueur: true },
-    { n: "Jai Bolsonar", p: "PL", base: 38, c: "#1a5276" },
+    { n: "Luiz Inácio Lula", p: "PT", base: 40, c: "#c0392b", joueur: true },
+    { n: "Jair Bolsonaro", p: "PL", base: 38, c: "#1a5276" },
     { n: "Candidat du centre", p: "Centre", base: 12, c: "#148f77" }
   ],
-  noteCandidats: "Noms tronqués. Ce n'est pas le résultat d'octobre 2026, que le jeu ne proclame pas. C'est un champ pédagogique pour 2030.",
+  noteCandidats: "Noms complets. Ce n'est pas le résultat d'octobre 2026, que le jeu ne proclame pas. C'est un champ pédagogique pour 2030.",
   contraintes: {
     change: { indice: 5.7, depart: 5.7, fragile: true, label: "Réais pour 1 dollar" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }

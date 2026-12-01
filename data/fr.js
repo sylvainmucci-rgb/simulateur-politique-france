@@ -10,7 +10,7 @@ COUNTRIES.fr = {
   monnaie: { unite: "Md€", taux: "OAT 10 ans", tauxCourt: "OAT", banque: "BCE" },
   regles: { seuilVote: 200, seuilCensure: 170, garde: "Conseil constitutionnel", special: { type: "493", label: "Engager le 49.3" }, rejet: "Le 49.3 reste possible." },
   eco: { pibMd: 3030, croissance: 0.4, croissanceT: -0.1, inflation: 3.8, chomage: 8.5, detteMd: 3600, dettePct: 119,
-         deficitPct: 5.4, oat10: 4.76, bund10: 2.7, notation: "A+", popularite: 24, confianceMarches: 45, tensionSociale: 55 },
+         deficitPct: 5.4, oat10: 4.76, bund10: 2.7, spread: 2.06, balanceMd: -80, notation: "A+", perspective: "négative", popularite: 24, confianceMarches: 45, tensionSociale: 55 },
   // Recettes et dépenses (Md€/an, APU, ordres de grandeur PLF/INSEE)
   recettes: { IR: 95, TVA: 210, IS: 62, CSG: 145, cotisations: 420, autres: 606 },
   taux: { IR: 100, TVA: 20, IS: 25, CSG: 9.2 }, // IR = indice barème (100 = actuel)
@@ -19,7 +19,8 @@ COUNTRIES.fr = {
   smic: { brutMensuel: 1867.02, netMensuel: 1477.93, label: "SMIC brut", unite: "€", note: "En vigueur depuis le 1er juin 2026 : 1 867,02 € brut, environ 1 478 € net (arrêté du 22 mai 2026). Au 1er décembre, le net annoncé est d'environ 1 502 €, soit environ 24 € de plus, par décret. Le brut de décembre n'est pas dans la source du 15 novembre : il reste non chiffré. David Amiel chiffre à un peu plus d'un milliard l'ensemble Smic et bas salaires publics." },
   plfss: { annee: 2027, note: "L'Assemblée a rejeté le PLF 2027 le 4 novembre. Le Sénat l'examine à partir du 20 novembre. Le 16 novembre, il rejette à l'unanimité la désindexation des pensions au-dessus de 1 260 €, soit environ 4 Md€ d'économies retirées du texte : le modèle les compte en dépenses de retraites. Les 64 ans sont rétablis de façon symbolique, contre le gouvernement. L'Assemblée a le dernier mot. Olivier Faure votera une censure en cas de 49.3. David Amiel ajoute un peu plus d'un milliard pour le Smic et les bas salaires publics. L'article 7 réduit les exonérations d'environ 3,7 Md€ au 1er avril. Ce n'est pas la loi promulguée." },
   politique: { assemblee: [ {p:"RN + alliés",s:140,c:"#1b2a6b"},{p:"Ensemble",s:160,c:"#f5b700"},{p:"LR",s:47,c:"#0066cc"},{p:"LFI",s:71,c:"#c0392b"},{p:"PS",s:66,c:"#e84393"},{p:"Écologistes",s:38,c:"#27ae60"},{p:"PCF/GDR",s:17,c:"#8b0000"},{p:"LIOT/divers",s:38,c:"#888"} ],
-     soutienBase: 207, majoriteAbsolue: 289, ue: { plafondDeficit: 3, procedureDeficitExcessif: true } },
+     soutienBase: 207, majoriteAbsolue: 289, ue: { plafondDeficit: 3, procedureDeficitExcessif: true },
+     senat: { nom: "Sénat", sieges: 348, note: "348 sièges. Chambre à majorité de droite dans le scénario (ordre de grandeur, pas un décompte officiel de décembre 2026). Il examine le PLF à partir du 20 novembre 2026. Le 16 novembre, il rejette à l'unanimité la désindexation des pensions. En désaccord avec l'Assemblée : commission mixte paritaire. Sur les lois de finances, l'Assemblée a le dernier mot.", groupes: [{ p: "Majorité sénatoriale (ordre de grandeur)", s: 200, c: "#0066cc" }, { p: "Autres groupes", s: 148, c: "#888" }] } },
   candidats2027: [
     {n:"Jordan Bardell",p:"RN",base:33,c:"#1b2a6b"},{n:"Jean-Luc Mélencho",p:"LFI",base:13,c:"#c0392b"},
     {n:"Édouard Philipp",p:"Horizons",base:16,c:"#4fa3d1"},    {n:"Gabriel Atta",p:"Renaissance",base:5,c:"#f5b700",joueur:true},
@@ -34,7 +35,8 @@ COUNTRIES.fr = {
    ["Chômage 8,5 %","INSEE, taux de chômage BIT (donnée utilisateur, nov. 2026)"],
    ["Dette ~3 600 Md€ / ~119 % PIB","INSEE, dette de Maastricht (donnée utilisateur) ; réf. : 3 416 Md€ / 115,6 % fin T2 2025 (INSEE, sept. 2025)"],
    ["Déficit cible 5,4 % PIB","PLF / trajectoire gouvernementale (donnée utilisateur) ; 5,8 % en 2024 (INSEE, mars 2025)"],
-   ["OAT 10 ans ~4,76 %","Banque de France / marchés (donnée utilisateur, nov. 2026)"],
+   ["OAT 10 ans ~4,76 %","Banque de France / marchés (donnée utilisateur, nov. 2026). Le spread du modèle est OAT moins un Bund de scénario à 2,7 %."],
+   ["Balance commerciale −80 Md€","Ordre de grandeur de scénario pour la balance des biens, pas un arrêté des douanes de novembre 2026. Le modèle la fait réagir à la croissance, à l'énergie et à la compétitivité."],
    ["Recettes/dépenses par poste","Ordres de grandeur PLF 2026 & INSEE comptes des APU 2024 (dépenses publiques ~57 % PIB) — arrondis"],
    ["Retraites : âge 62 ans 9 mois, ratio 1,7, déficit ~6,6 Md€","COR, rapport annuel juin 2025 ; suspension de la réforme 2023 (LFSS 2026)"],
    ["SMIC 1 867,02 € brut depuis le 1er juin 2026","Arrêté du 22 mai 2026. Net d'environ 1 478 €. France 24, 15 novembre 2026 : environ 1 502 € net au 1er décembre, +24 € par mois, par décret. Le brut de décembre n'est pas dans cette source. David Amiel : un peu plus d'un milliard pour le Smic et les bas salaires de 1,35 million d'agents (+350 € bruts par an)."],

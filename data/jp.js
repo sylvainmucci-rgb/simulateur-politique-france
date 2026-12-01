@@ -47,11 +47,11 @@ COUNTRIES.jp = {
   },
   election: { date: "2028-07-20", label: "Conseillers (échéance du modèle)", type: "legislatives", familleFavorisee: "Réformistes centristes", finSiDefaite: false },
   candidats: [
-    { n: "Sanae Takaich", p: "PLD", base: 40, c: "#1a5276", joueur: true },
-    { n: "Yoshihiko Nod", p: "Réformistes centristes", base: 16, c: "#922b21" },
-    { n: "Yuichiro Tamak", p: "Parti démocrate du peuple", base: 10, c: "#f4d03f" }
+    { n: "Sanae Takaichi", p: "PLD", base: 40, c: "#1a5276", joueur: true },
+    { n: "Yoshihiko Noda", p: "Réformistes centristes", base: 16, c: "#922b21" },
+    { n: "Yuichiro Tamaki", p: "Parti démocrate du peuple", base: 10, c: "#f4d03f" }
   ],
-  noteCandidats: "Noms tronqués. Takaich est la Première ministre du scénario après l'élection du 8 février 2026.",
+  noteCandidats: "Noms complets. Takaichi est la Première ministre du scénario après l'élection du 8 février 2026.",
   contraintes: {
     change: { indice: 100, depart: 100, fragile: false, label: "Indice du yen (100 = départ)" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($), le Japon importe presque tout" }

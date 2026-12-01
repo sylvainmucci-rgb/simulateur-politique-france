@@ -3,7 +3,7 @@ window.COUNTRIES = window.COUNTRIES || {};
 COUNTRIES.it = {
   id: "it",
   nom: "Italie",
-  fiche: { drapeau: "🇮🇹", resume: "Régime parlementaire, bicamérisme : un texte doit passer à la Chambre et au Sénat. Coalition Melon depuis 2022." },
+  fiche: { drapeau: "🇮🇹", resume: "Régime parlementaire, bicamérisme : un texte doit passer à la Chambre et au Sénat. Coalition Meloni depuis 2022." },
   debut: { annee: 2026, trimestre: 4 },
   intro: "Italie, 2 novembre 2026. Vous pouvez être à la présidence du Conseil, ou partir de l'opposition. La Chambre et le Sénat ont le même poids. La croissance est faible, la dette est élevée.",
   bandeau: "FMI, article IV juillet 2025 : croissance projetée 0,5 % en 2025 et 0,8 % en 2026. Le déficit proche de 3 % est une lecture de cette trajectoire, pas un arrêté de novembre 2026.",
@@ -46,12 +46,12 @@ COUNTRIES.it = {
   },
   election: { date: "2027-09-30", label: "Législatives (échéance du modèle)", type: "legislatives", familleFavorisee: "Parti démocrate", finSiDefaite: false, suite: { date: "2032-09-30", label: "Législatives suivantes", type: "legislatives", familleFavorisee: "Parti démocrate" } },
   candidats: [
-    { n: "Giorgia Melon", p: "Fratelli d'Italia", base: 28, c: "#1a5276", joueur: true },
-    { n: "Elly Schlei", p: "Parti démocrate", base: 22, c: "#922b21" },
-    { n: "Giuseppe Cont", p: "Mouvement 5 étoiles", base: 12, c: "#f4d03f" },
-    { n: "Matteo Salvin", p: "Ligue", base: 14, c: "#1a7a3a" }
+    { n: "Giorgia Meloni", p: "Fratelli d'Italia", base: 28, c: "#1a5276", joueur: true },
+    { n: "Elly Schlein", p: "Parti démocrate", base: 22, c: "#922b21" },
+    { n: "Giuseppe Conte", p: "Mouvement 5 étoiles", base: 12, c: "#f4d03f" },
+    { n: "Matteo Salvini", p: "Ligue", base: 14, c: "#1a7a3a" }
   ],
-  noteCandidats: "Noms tronqués. Ce n'est pas un scrutin convoqué. Melon est la présidente du Conseil du scénario.",
+  noteCandidats: "Noms complets. Ce n'est pas un scrutin convoqué. Meloni est la présidente du Conseil du scénario.",
   contraintes: {
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($)" }
   },

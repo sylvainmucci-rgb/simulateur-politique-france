@@ -18,6 +18,7 @@ function load(search) {
   if (fs.existsSync(prog)) vm.runInContext(fs.readFileSync(prog, "utf8"), sandbox, { filename: "data/programmes.js" });
   const usPath = path.join(root, "data/us.js");
   if (fs.existsSync(usPath)) vm.runInContext(fs.readFileSync(usPath, "utf8"), sandbox, { filename: "data/us.js" });
+  vm.runInContext(fs.readFileSync(path.join(root, "moteur.js"), "utf8"), sandbox, { filename: "moteur.js" });
   vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8"), sandbox, { filename: "app.js" });
   return sandbox;
 }
@@ -89,7 +90,7 @@ const manifest = fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "u
 assert(/simfr-v\d+/.test(sw) && sw.includes("data/us.js"), "cache SW");
 assert(html.includes("Statecraft") && html.includes('data-pas="mois"') && html.includes('id="horloge"'), "titre et barre de temps");
 assert(html.includes('data-v="prog"') && html.includes("Actu réelle") && html.includes("data/programmes.js"), "onglets programmes et actu");
-assert(sw.includes("data/programmes.js") && sw.includes("data/actu.json") && sw.includes("simfr-v26") && sw.includes("og-image.png"), "cache des programmes");
+assert(sw.includes("data/programmes.js") && sw.includes("data/actu.json") && sw.includes("simfr-v28") && sw.includes("og-image.png") && sw.includes("moteur.js"), "cache des programmes");
 assert(fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8").includes("chargerActu()"), "l'actu se charge aussi pour une nouvelle partie");
 const actuTxt = fs.readFileSync(path.join(__dirname, "..", "data/actu.json"), "utf8");
 const progTxt = fs.readFileSync(path.join(__dirname, "..", "data/programmes.js"), "utf8");
@@ -103,8 +104,8 @@ U.silenceEvenements = true;
 assert(U.paysId === "us", "pays us");
 assert(us.COUNTRIES.us.politique.assemblee[0].s === 219, "Chambre 219");
 assert(us.COUNTRIES.us.politique.senat.groupes[0].s === 53, "Sénat 53");
-assert(!JSON.stringify(us.COUNTRIES.us).includes("Trump"), "nom tronqué");
-assert(JSON.stringify(us.COUNTRIES.us.candidats).includes("Trum"), "Trum présent");
+assert(JSON.stringify(us.COUNTRIES.us.candidats).includes("Donald Trump"), "Trump en toutes lettres");
+assert(!JSON.stringify(us.COUNTRIES.us).includes("Trum\""), "plus de troncature américaine");
 us.SIM.draftInit();
 U.draft.mode = "special";
 const voteUs = us.SIM.voter();

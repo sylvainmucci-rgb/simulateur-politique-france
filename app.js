@@ -24,7 +24,13 @@ function idDemande() {
 }
 let D = tablePays()[idDemande() || "fr"] || tablePays().fr;
 function cleSauvegarde() { return !D || D.id === "fr" || !D.id ? KEY_FR : "statecraft_" + D.id + "_v1"; }
-function regles() { return (D && D.regles) || { seuilVote: 200, seuilCensure: 170, special: { type: "493", label: "Engager le 49.3" }, garde: "Conseil constitutionnel", rejet: "Le 49.3 reste possible." }; }
+function regles() {
+  const base = (D && D.regles) || { seuilVote: 200, seuilCensure: 170, special: { type: "493", label: "Engager le 49.3" }, garde: "Conseil constitutionnel", rejet: "Le 49.3 reste possible." };
+  const extra = S && S.regime && S.regime.reglesJeu;
+  if (!extra) return base;
+  const special = extra.special === null ? { type: "aucun", label: "49.3 aboli" } : (extra.special || base.special);
+  return Object.assign({}, base, extra, { special });
+}
 function monnaie() { return (D && D.monnaie) || { unite: "Md€", taux: "OAT 10 ans", tauxCourt: "OAT", banque: "BCE" }; }
 function candidatsActifs() {
   if (S && S.urne && S.urne.length) return S.urne;
@@ -97,13 +103,32 @@ function log(t, c, reactions) {
 }
 function snap() {
   const h = S.hist, e = S.e;
+  h.balance = h.balance || []; h.spread = h.spread || [];
   h.pib.push(e.croissance); h.chomage.push(e.chomage); h.inflation.push(e.inflation);
   h.dette.push(e.dettePct); h.oat.push(e.oat10); h.deficit.push(e.deficitPct); h.pop.push(e.popularite);
+  h.balance.push(e.balanceMd || 0); h.spread.push(e.spread != null ? e.spread : (e.oat10 - (e.bund10 || 0)));
   for (const k of Object.keys(h)) if (h[k].length > 400) h[k] = h[k].slice(-400);
 }
 function syncCalendrier() {
   S.annee = +S.date.slice(0, 4);
   S.tri = Math.floor((+S.date.slice(5, 7) - 1) / 3) + 1;
+}
+function assurerAgregats() {
+  if (!S || !S.e) return;
+  if (S.e.balanceMd == null) S.e.balanceMd = (D.eco && D.eco.balanceMd != null) ? D.eco.balanceMd : 0;
+  if (S.e.bund10 == null) S.e.bund10 = (D.eco && D.eco.bund10 != null) ? D.eco.bund10 : 0;
+  S.e.spread = S.e.oat10 - S.e.bund10;
+  if (!S.e.perspective && typeof MOTEUR !== "undefined") S.e.perspective = MOTEUR.perspectiveDe(S.e);
+  if (!S.e.perspective) S.e.perspective = "stable";
+  if (S.ret) {
+    if (S.ret.annuites == null) S.ret.annuites = D.id === "fr" ? 43 : 40;
+    if (S.ret.cotisation == null) S.ret.cotisation = 100;
+    if (S.ret.capitalisation == null) S.ret.capitalisation = 0;
+    if (S.ret.deficitMd == null) S.ret.deficitMd = D.id === "fr" ? -6.6 : -4;
+  }
+  S.hist = S.hist || {};
+  S.hist.balance = S.hist.balance || [];
+  S.hist.spread = S.hist.spread || [];
 }
 
 let actuChargee = null;
@@ -124,7 +149,7 @@ function nouvelle(perso) {
     contraintes: D.contraintes ? JSON.parse(JSON.stringify(D.contraintes)) : null, texteHostile: null, paysId: D.id || "fr",
     effets: [], journal: [], news: [], recap: null,
     biaisSondages: {}, programmesAppliques: [], actu: actuInit, actuAppliquee: {},
-    hist: { pib: [], chomage: [], inflation: [], dette: [], oat: [], deficit: [], pop: [] },
+    hist: { pib: [], chomage: [], inflation: [], dette: [], oat: [], deficit: [], pop: [], balance: [], spread: [] },
     n493: 0, greve: 0, soutien: D.politique.soutienBase, bce: 2.0,
     fini: false, elu: null, draft: null, flexUE: 0, bouclier: false,
     vitesse: 2, lecture: false, numDecision: 0,
@@ -132,10 +157,17 @@ function nouvelle(perso) {
   };
   log(D.intro || "Vous prenez vos fonctions. Chaque décision laissera une ligne au journal, et chaque pas de temps un récapitulatif.", "neg");
   try {
-    if (isBrowser && new URLSearchParams(location.search).get("rapide") === "1") S.rapideJusqua = addMonths(DEBUT, 12);
+    if (isBrowser) {
+      const q = new URLSearchParams(location.search);
+      if (q.get("rapide") === "1") S.rapideJusqua = addMonths(DEBUT, 12);
+      const defi = q.get("defi");
+      if (defi === "deficit" || defi === "rue" || defi === "spread" || defi === "censure") S.defi = defi;
+    }
   } catch (e) {}
   poserPerso(perso || persoIncumbent());
   appliquerActuJusqua();
+  assurerAgregats();
+  S.base = { deficitPct: S.e.deficitPct, dettePct: S.e.dettePct, chomage: S.e.chomage, croissance: S.e.croissance, popularite: S.e.popularite, inflation: S.e.inflation, balanceMd: S.e.balanceMd };
   snap();
   if (isBrowser) { sauver(true); render(); }
   return S;
@@ -191,7 +223,26 @@ function appliquerRupture(id) {
   }
   if (id === "dissolution") {
     G.derniereDissolution = S.date;
+    S.bonusLegislatif = 0;
     S.effets.push({ echeance: addDays(S.date, 28), cause: "Législatives après dissolution", decisionDate: S.date, fait: false, important: true, legislatives: true });
+    poserUne("DISSOLUTION", "L'Assemblée est dissoute", "Article 12. Pas de nouvelle dissolution dans l'année, et aucune sous l'article 16. Le scrutin recomposera les groupes.");
+  }
+  if (id === "article16") {
+    const menace = S.e.tensionSociale >= 68 || G.crise >= 35;
+    G.article16Conditions = menace;
+    if (!menace) {
+      appliquerEffet({ popularite: -4, confianceMarches: -6, tensionSociale: 6 }, deltas);
+      G.crise = clamp(G.crise + 10, 0, 100);
+      G.sanctions = clamp(G.sanctions + 6, 0, 100);
+    }
+    poserUne("ARTICLE 16", menace ? "L'exception est ouverte" : "L'article 16 sans la menace grave", menace ? "Le Conseil constitutionnel est consulté. Il statue d'office après soixante jours. La dissolution est interdite." : "Menace grave et immédiate, et interruption des pouvoirs publics : les deux conditions manquent. La rue, le Conseil et les partenaires européens réagissent.");
+  }
+  if (id === "vie") {
+    S.constituante = { ouverte: true, brouillon: { scrutin: "proportionnelle", confiance: "sans493", direct: "ric" } };
+    poserUne("VIe RÉPUBLIQUE", "L'Assemblée constituante est ouverte", "Trois choix changent le vote : le scrutin, la confiance, le référendum. Tant qu'ils ne sont pas promulgués, l'ancien 49.3 existe encore.");
+  }
+  if (id === "ric" || id === "votations") {
+    poserUne(id === "ric" ? "RIC" : "VOTATIONS", id === "ric" ? "Le référendum d'initiative est dans le jeu" : "Des votations régulières s'installent", "Chaque texte soumis au peuple bouge la popularité, la tension et la confiance des marchés. Le Parlement encaisse le résultat.");
   }
   if (id === "proportionnelle") S.soutien = Math.round(clamp(Math.min(S.soutien, 210), 120, 260));
   if (id === "euro" || id === "frexit") {
@@ -417,7 +468,10 @@ function clausesDuTexte(d) {
         tensionSociale: d.dep[k] < -3 && social ? 4 : 0,
         greve: d.dep[k] < -3 && social ? 8 : 0
       },
-      differe: [{ semaines: 6, depMission: { [k]: md }, croissance: md / S.e.pibMd * 100 * 0.5 }],
+      differe: [
+        { semaines: 6, depMission: { [k]: md }, croissance: md / S.e.pibMd * 100 * 0.5 },
+        { semaines: 52, croissance: md / S.e.pibMd * 100 * 0.15, chomage: -md / S.e.pibMd * 2 }
+      ],
       reactions: [{ qui: social && d.dep[k] < 0 ? "Fédérations du secteur" : "Administration", texte: social && d.dep[k] < 0 ? "« La coupe se voit dans les services avant de se voir dans le déficit. »" : "« L'exécution budgétaire suit le vote de quelques semaines. »" }]
     });
   }
@@ -426,7 +480,10 @@ function clausesDuTexte(d) {
     cs.push({
       cause: `${da > 0 ? "Report de l'âge légal" : "Abaissement de l'âge légal"} (${fage(S.ret.ageLegal)} → ${fage(d.age)})`,
       immediat: { popularite: -da * 8, tensionSociale: Math.abs(da) * 6, greve: Math.max(0, da) * 20 },
-      differe: [{ semaines: 13, depMission: { retraites: -da * 32 } }],
+      differe: [
+        { semaines: 13, depMission: { retraites: -da * 32 } },
+        { semaines: 52, croissance: da > 0 ? 0.12 : -0.1, chomage: da > 0 ? -0.08 : 0.12, confianceMarches: da > 0 ? 1 : -1 }
+      ],
       importantDiffere: da >= 0.5,
       reactions: [
         { qui: "Intersyndicale", texte: da > 0 ? "« L'effet sur les départs est différé. La mobilisation, elle, commence tout de suite. »" : "« Revenir sur l'âge soulage l'opinion et pèse sur le solde, avec un temps de montée en charge. »" },
@@ -483,19 +540,37 @@ function voter() {
   const resultats = cs.map(appliquerClause);
   const frott = frottement(d);
   if (frott) resultats.push(frott);
+  const siegeAvant = D.id === "fr" ? decompteCensure(d) : null;
   S.taux = { ...d.taux };
   S.ret.ageLegal = d.age;
   if (d.smic) S.smic *= 1 + d.smic / 100;
-  if (!cs.length) {
+  if (!cs.length && d.mode !== "special") {
     log("Texte adopté sans mesure chiffrée nouvelle. Le journal ne enregistre pas d'effet.", "");
     S.journal.unshift({ date: S.date, texte: "Texte sans mesure nouvelle → aucun effet sur les indicateurs", statut: "immédiat", prevus: [], decisionDate: S.date });
   }
   draftInit();
-  poserRecapDecision(cs.length ? "Effets immédiats de la décision" : "Décision sans effet chiffré", resultats);
+  if (cs.length) poserRecapDecision("Effets immédiats de la décision", resultats);
+  else if (d.mode === "special") {
+    const last = (S.journal || []).find(j => j.statut === "immédiat" || j.statut === "censure");
+    poserRecapDecision("Voie spéciale", [{ texte: last ? last.texte : "Le texte a suivi la procédure spéciale.", prevus: (last && last.prevus) || [] }]);
+  } else poserRecapDecision("Décision sans effet chiffré", resultats);
+  noterGarde(a, siegeAvant);
   verifierBadges();
-  feedback(cs.length ? "Texte adopté" : "Texte sans effet chiffré", "bien");
+  feedback(cs.length ? "Texte adopté" : (d.mode === "special" ? "Procédure spéciale engagée" : "Texte sans effet chiffré"), d.mode === "special" ? "mal" : "bien");
+  sauver(true);
   if (isBrowser) render();
   return { ok: true, clauses: cs.length };
+}
+function noterGarde(a, siege) {
+  if (!S || D.id !== "fr" || typeof MOTEUR === "undefined") return;
+  const d = MOTEUR.diagnostic({
+    pays: "fr", voix: a ? a.voix : S.soutien, seuil: (regles().seuilVote || 200), soutien: S.soutien,
+    majorite: 289, cc: (a && a.cc) || [], senat: S.regime ? S.regime.senat : true,
+    article16: S.regime && S.regime.article16, deficit: S.e.deficitPct, date: S.date, censureVoix: siege ? siege.voix : 0
+  });
+  const texte = "Garde-fous : " + d.synthese + ". " + d.lignes.map(l => l.domaine + " (" + l.etat + ")").join(" · ") + ".";
+  S.journal.unshift({ date: S.date, texte, statut: "institutions", prevus: d.lignes.map(l => l.domaine + " — " + l.pourquoi), decisionDate: S.date });
+  log(texte, d.synthese === "bloqué" ? "neg" : "");
 }
 function decompteCensure(d) {
   const groupes = (D.politique && D.politique.assemblee) || [];
@@ -514,7 +589,8 @@ function decompteCensure(d) {
     pour.push(rn.p);
     detail = "Le texte est hostile : le RN ne négocie pas et vote la censure avec Faure et la gauche.";
   } else if (rn) detail = "Faure vote la censure. Le RN négocie et ne la vote pas.";
-  return { voix, adoptee: voix >= 289, detail: detail + " (" + pour.join(", ") + ")." };
+  const seuil = (S && S.regime && S.regime.reglesJeu && S.regime.reglesJeu.seuilCensure) || 289;
+  return { voix, adoptee: voix >= seuil, detail: detail + " (" + pour.join(", ") + ", seuil " + seuil + ")." };
 }
 function appliquerArticle47() {
   if (!S || D.id !== "fr") return { ok: false };
@@ -535,6 +611,11 @@ function appliquerArticle47() {
 }
 function resoudreSpecial(sp, a) {
   const type = sp.type || "493";
+  if (type === "aucun") {
+    log("Le 49.3 a été retiré par la constituante. Ce texte doit passer par un vote.", "neg");
+    if (isBrowser) render();
+    return false;
+  }
   if (type === "493") {
     S.n493++;
     const siege = decompteCensure(S.draft);
@@ -543,6 +624,7 @@ function resoudreSpecial(sp, a) {
       ? `49.3 n°${S.n493}. Censure : ${siege.voix} voix sur 289. ${siege.detail}`
       : `49.3 n°${S.n493}. Motion de censure déposée.`, "neg");
     if (censure) {
+      if (S.defi === "censure") S.defiEchec = true;
       const deltas = {};
       appliquerEffet({ popularite: -6, confianceMarches: -8, soutien: -10, tensionSociale: 6 }, deltas);
       feedback("Motion de censure adoptée", "mal");
@@ -697,6 +779,19 @@ function pasMacro(q) {
   const oatCible = clamp(D.eco.bund10 + (S.bce - 2) * 0.6 + spread, 0.5, oatPlafond);
   e.oat10 = clamp(e.oat10 + (oatCible - e.oat10) * 0.35 * q, 0.05, oatPlafond);
   S.dep.interets = Math.max(0, S.dep.interets + (e.oat10 / 100 * e.detteMd - S.dep.interets) * 0.03 * q);
+  e.bund10 = (D.eco && D.eco.bund10 != null) ? D.eco.bund10 : (e.bund10 || 0);
+  e.spread = e.oat10 - e.bund10;
+  if (typeof MOTEUR !== "undefined") {
+    const pet = S.contraintes && S.contraintes.petrole;
+    const smicRef = (D.smic && D.smic.brutMensuel) || S.smic || 1;
+    MOTEUR.pasCommerce(e, q, {
+      tarif: (S.contraintes && S.contraintes.commerce && S.contraintes.commerce.tarifs) || 0,
+      petroleEcart: pet ? (pet.prix - pet.hypothese) : 0,
+      exportateur: !!(pet && pet.exportateur),
+      compet: S.smic ? (S.smic / smicRef - 1) : 0
+    });
+    e.perspective = MOTEUR.perspectiveDe(e);
+  }
   majSolde();
   e.detteMd = clamp(e.detteMd + (-(totRec() - totDep())) / 4 * q, 0, Math.max(20000, D.eco.detteMd * 3));
   e.dettePct = e.detteMd / e.pibMd * 100;
@@ -726,9 +821,12 @@ function pasJours(n, sac) {
     e.fait = true;
     const deltas = {};
     if (e.legislatives && S.regime) {
+      const chambre = recomposerAssemblee();
       S.regime.parlement = "normal";
-      S.soutien = Math.round(clamp(150 + Math.round(rnd(0, 70)), 120, 300));
-      sac.push({ cause: "Législatives anticipées", decisionDate: e.decisionDate, statut: "échéance", deltas: {}, important: true, texte: `L'Assemblée est de retour. Soutien estimé : ${S.soutien}.` });
+      const texte = `Législatives : l'hémicycle est recomposé (${chambre.reduce((a, g) => a + g.s, 0)} sièges). Votre assise : ${S.soutien}.`;
+      sac.push({ cause: "Législatives anticipées", decisionDate: e.decisionDate, statut: "échéance", deltas: {}, important: true, texte });
+      log(texte, "pos");
+      poserUne("LÉGISLATIVES", "L'hémicycle a changé de visage", texte);
       continue;
     }
     if (e.mpVoix != null) {
@@ -761,6 +859,17 @@ function pasJours(n, sac) {
     programmerSuite(ev);
     sac.push({ cause: ev.cause, statut: "événement", deltas, important: !!ev.important, texte: ev.titre, ton: ev.ton });
     log(ev.titre, ev.ton || "");
+  }
+  if (!S.silenceEvenements && typeof MOTEUR !== "undefined") {
+    const soc = MOTEUR.evenementSocial(S.e, S.tour, S._socialTour);
+    if (soc && soc.titre) {
+      S._socialTour = S.tour;
+      const deltas = {};
+      appliquerEffet(soc.immediat, deltas);
+      programmerSuite(soc);
+      sac.push({ cause: soc.cause, statut: "événement", deltas, important: true, texte: soc.titre, ton: soc.ton });
+      log(soc.titre, soc.ton || "neg", [{ qui: "Intersyndicale", texte: "« Le conflit est dans la rue. Le chiffre d'activité arrivera avec retard. »" }]);
+    }
   }
   const note = pasMacro(q);
   if (note) {
@@ -846,6 +955,8 @@ function avancer(pas) {
   S.recap = { du, au: S.date, pas: libellePas(pas), pause, titre: "Récapitulatif du pas de temps", groupes, residual, avant, apres, lignesJournal, decision: false };
   const entete = `Du ${fmtCourt(du)} au ${fmtCourt(S.date)} (${libellePas(pas)})${pause ? " — pause automatique" : ""}.`;
   log(`${entete} ${lignesJournal.slice(0, 4).join(" · ") || "Indicateurs presque stables."}`, pause ? "neg" : "");
+  verifierBadges();
+  verifierDefi();
   sauver(true);
   if (isBrowser) render();
   return S.recap;
@@ -996,6 +1107,7 @@ function actionMeeting() {
   const j = (S.urne || []).find(c => c.joueur);
   if (j) j.base = (j.base || 0) + (traits.indexOf("orateur") >= 0 ? 0.8 : 0.45);
   S.perso.prochainMeeting = addDays(S.date, 14);
+  if (S.regime && S.regime.parlement === "dissous") S.bonusLegislatif = (S.bonusLegislatif || 0) + (traits.indexOf("orateur") >= 0 ? 6 : 4);
   const texte = `Meeting de ${S.perso.nom} → popularité +${pop} pt${S.executif ? "" : ", assise parlementaire +" + 5}. Prochain meeting le ${fmtCourt(S.perso.prochainMeeting)}.`;
   S.journal.unshift({ date: S.date, texte, statut: "carrière", prevus: [], decisionDate: S.date });
   log(texte, "pos", [{ qui: S.perso.parti, texte: "« La salle était pleine. Ce n'est pas encore une majorité. »" }]);
@@ -1221,36 +1333,67 @@ function verifierBadges() {
     feedback("Succès : " + label, "fete");
     S.journal.unshift({ date: S.date, texte: "Succès débloqué : " + label, statut: "succès", prevus: [], decisionDate: S.date });
   };
-  if (S.e.deficitPct <= 3) ajouter("equilibre", "Budget à l'équilibre");
-  if ((S.n493Tenus || 0) >= 3) ajouter("censures", "Survivre à 3 motions de censure");
+  if (S.e.deficitPct <= 3) ajouter("equilibre", "Déficit ramené à 3 %");
+  if ((S.n493Tenus || 0) >= 3) ajouter("censures", "Trois 49.3 sans chute");
   if (S.elu && S.elu.joueur && S.date >= "2032-01-01") ajouter("2032", "Réélu en 2032");
   if (S.e.notation === "AAA") ajouter("aaa", "Note AAA");
+  if (S.e.spread != null && S.e.spread < 1.2 && S.paysId === "fr") ajouter("spread", "Spread OAT-Bund sous 1,2 pt");
+  if (S.e.tensionSociale <= 40 && S.tour > 4) ajouter("rue", "La rue s'apaise");
+  if ((S.badges || []).length >= 4) ajouter("collection", "Quatre succès");
+}
+function libelleDefi(id) {
+  return {
+    deficit: "Ramener le déficit à 3 % du PIB",
+    rue: "Ramener la tension sociale sous 45",
+    spread: "Resserrer le spread OAT-Bund sous 1,2 point",
+    censure: "Faire passer trois 49.3 sans être censuré"
+  }[id] || id;
+}
+function verifierDefi() {
+  if (!S || !S.defi || S.defiGagne || S.defiEchec) return;
+  const ok = (S.defi === "deficit" && S.e.deficitPct <= 3)
+    || (S.defi === "rue" && S.e.tensionSociale < 45)
+    || (S.defi === "spread" && S.e.spread != null && S.e.spread < 1.2)
+    || (S.defi === "censure" && (S.n493Tenus || 0) >= 3);
+  if (!ok) return;
+  S.defiGagne = true;
+  const texte = "Défi réussi : " + libelleDefi(S.defi) + ".";
+  S.journal.unshift({ date: S.date, texte, statut: "défi", prevus: [], decisionDate: S.date });
+  log(texte, "pos");
+  feedback("Défi réussi", "fete");
+  if (isBrowser) montrerBilan();
 }
 function carteReigns() {
   if (!S || S.fini) return "";
-  const sem = S.date;
-  if (S.carteDate === sem) return "";
-  const cartes = [
-    { t: "La rue devant Matignon", d: "Les syndicats demandent un geste tout de suite.", a: "Céder un point de popularité utile", b: "Tenir le cap", ea: { popularite: 2, tensionSociale: -3, confianceMarches: -1 }, eb: { popularite: -2, tensionSociale: 4, confianceMarches: 1 } },
-    { t: "Les marchés ouvrent", d: "Le spread s'élargit avant votre texte.", a: "Rassurer, quitte à déplaire", b: "Ignorer le spread", ea: { confianceMarches: 3, popularite: -1 }, eb: { confianceMarches: -3, tensionSociale: 1 } },
-    { t: "Un allié décroche", d: "Sans un compromis, la semaine parlementaire est morte.", a: "Donner un siège symbolique", b: "Refuser le marchandage", ea: { popularite: 0, tensionSociale: -2 }, eb: { popularite: -1, tensionSociale: 3 } }
-  ];
+  if (S.carteDate === S.date) return "";
+  const cartes = (typeof MOTEUR !== "undefined" && MOTEUR.cartes) ? MOTEUR.cartes() : [];
+  if (!cartes.length) return "";
   const c = cartes[S.tour % cartes.length];
   S._carte = c;
   const boutons = `<button type=button data-reigns="a">${esc(c.a)}</button> <button type=button data-reigns="b">${esc(c.b)}</button>`;
-  return `<div class="carte-choix"><div class=k>Événement</div><h2>${esc(c.t)}</h2><p>${esc(c.d)}</p><div class=row>${boutons}</div></div>`;
+  return `<div class="carte-choix"><div class=k>Dilemme · effet domino</div><h2>${esc(c.t)}</h2><p>${esc(c.d)}</p><div class=row>${boutons}</div><p class=note>Chaque côté a un effet immédiat et une suite datée. Le journal rattache les deux à cette carte.</p></div>`;
 }
 function resoudreCarte(cote) {
   if (!S || !S._carte || S.carteDate === S.date) return;
   const e = cote === "a" ? S._carte.ea : S._carte.eb;
+  const suite = cote === "a" ? S._carte.da : S._carte.db;
   const deltas = {};
   appliquerEffet(e, deltas);
+  const prevus = [];
+  for (const df of suite || []) {
+    const echeance = addDays(S.date, (df.semaines || 4) * 7);
+    S.effets.push({ ...df, echeance, cause: S._carte.t, decisionDate: S.date, fait: false, important: false });
+    prevus.push(`${fmtCourt(echeance)} → ${apercuDiffere(df)}`);
+  }
   S.carteDate = S.date;
   const texte = formaterLigne(S._carte.t, deltas) || S._carte.t;
-  S.journal.unshift({ date: S.date, texte, statut: "choix", prevus: [], decisionDate: S.date });
-  log(texte, (deltas.popularite || 0) < 0 ? "neg" : "pos");
+  S.journal.unshift({ date: S.date, texte, statut: "choix", prevus, decisionDate: S.date });
+  log(texte, (deltas.popularite || 0) < 0 || (deltas.confianceMarches || 0) < 0 ? "neg" : "pos", [
+    { qui: cote === "a" ? "Majorité" : "Opposition", texte: cote === "a" ? "« Le geste est immédiat. La facture est datée. »" : "« Vous avez choisi le conflit. Il ne s'arrête pas ce soir. »" }
+  ]);
   feedback(cote === "a" ? S._carte.a : S._carte.b, (deltas.confianceMarches || 0) < -1 || (deltas.popularite || 0) < -1 ? "mal" : "bien");
   verifierBadges();
+  sauver(true);
   if (isBrowser) render();
 }
 function htmlMouvements(avant, apres) {
@@ -1272,10 +1415,104 @@ function htmlRecap() {
   const mouv = r.decision ? "" : `<p>${htmlMouvements(r.avant, r.apres)}</p>`;
   return `<div class="card recap" id=recap><h2>${tete}</h2>${pause}${mouv}${lignes ? `<ul class=propre>${lignes}</ul>` : ""}</div>`;
 }
+function htmlAlertes() {
+  if (!S) return "";
+  const e = S.e;
+  const puces = [];
+  if (D.id === "fr" && S.soutien < 289) puces.push("Majorité absolue non acquise : " + f0(S.soutien) + " / 289");
+  if (e.deficitPct > 3 && (D.id === "fr" || (D.monnaie && D.monnaie.banque === "BCE"))) puces.push("Déficit " + f1(e.deficitPct) + " % — plafond de 3 %");
+  if ((e.spread != null ? e.spread : 0) > 1.8) puces.push("Spread " + f1(e.spread) + " pt, perspective " + (e.perspective || "stable"));
+  if (e.tensionSociale >= 68) puces.push(e.tensionSociale >= 85 ? "Blocages possibles" : e.tensionSociale >= 76 ? "Manifestations probables" : "Grèves possibles");
+  if (S.regime && S.regime.article16) puces.push("Article 16 en vigueur");
+  if (S.regime && S.regime.parlement === "dissous") puces.push("Assemblée dissoute");
+  if (!puces.length) return "";
+  return `<div class="alerte-bandeau" role="status">${puces.map(p => `<span>${esc(p)}</span>`).join("")}</div>`;
+}
+function htmlBudget() {
+  if (!S) return "";
+  const max = Math.max(1, ...Object.values(S.rec), ...Object.values(S.dep));
+  const barre = (k, v, couleur) => `<div class="budget-ligne"><span>${esc(MISSIONS[k] || k)}</span><span class="budget-piste"><i style="width:${Math.max(4, v / max * 100)}%;background:${couleur}"></i></span><b>${f0(v)}</b></div>`;
+  const solde = totRec() - totDep();
+  return `<h2>Budget en ${esc(monnaie().unite)}</h2><div class="grid budget-grid"><div class=card><b>Recettes ${f0(totRec())}</b>${Object.entries(S.rec).map(([k, v]) => barre(k, v, "#3d8bfd")).join("")}</div><div class=card><b>Dépenses ${f0(totDep())}</b>${Object.entries(S.dep).map(([k, v]) => barre(k, v, k === "interets" ? "#ed2939" : "#f5b700")).join("")}</div></div><p class=note>Solde ${solde >= 0 ? "+" : ""}${f0(solde)} ${esc(monnaie().unite)}. La charge d'intérêts (${f0(S.dep.interets)}) suit l'OAT avec retard : une partie du stock est à taux fixe. Déficit affiché ${f1(S.e.deficitPct)} % du PIB. Balance commerciale ${f0(S.e.balanceMd || 0)} ${esc(monnaie().unite)} — règle de scénario, pas un arrêté des douanes.</p>`;
+}
 function htmlAVenir() {
   const p = (S.effets || []).filter(e => !e.fait).sort((a, b) => a.echeance < b.echeance ? -1 : 1).slice(0, 6);
   if (!p.length) return "";
   return `<div class=card><b>Effets différés encore devant vous</b><ul class=propre>${p.map(e => `<li>${esc(fmtCourt(e.echeance))} — <span class=cause>${esc(e.cause)}</span> → ${esc(apercuDiffere(e))}${e.decisionDate ? ` <span class=quand>décision du ${esc(fmtCourt(e.decisionDate))}</span>` : ""}</li>`).join("")}</ul></div>`;
+}
+function poserUne(kicker, titre, chapo) {
+  if (!S) return;
+  S.uneKicker = kicker;
+  S.uneTitre = titre;
+  S.uneChapo = chapo || "";
+}
+function chambreActuelle() {
+  if (S && S.chambre && S.chambre.length) return S.chambre;
+  return (D && D.politique && D.politique.assemblee) ? D.politique.assemblee.map(g => ({ p: g.p, s: g.s, c: g.c })) : [];
+}
+function contexteVote(d, mode) {
+  const dep = (d && d.dep) || {};
+  const coupes = Object.keys(dep).some(k => dep[k] <= -4);
+  const haussesSociales = ["sante", "education", "retraites", "emploi"].some(k => (dep[k] || 0) >= 4);
+  return {
+    pays: D && D.id, mode: mode || "vote",
+    tvaDelta: d && d.taux && S && S.taux ? d.taux.TVA - S.taux.TVA : 0,
+    ageDelta: d && S && S.ret ? d.age - S.ret.ageLegal : 0,
+    coupes, haussesSociales,
+    partiJoueur: S && S.perso && S.perso.parti,
+    alliances: (S && S.perso && S.perso.alliances) || [],
+    majorite: (D && D.politique && D.politique.majoriteAbsolue) || (D && D.id === "fr" ? 289 : 0)
+  };
+}
+function blocHemicycle(d, mode) {
+  if (typeof MOTEUR === "undefined") return "";
+  const h = MOTEUR.hemicycle(chambreActuelle(), contexteVote(d, mode));
+  const c = h.comptes;
+  const legende = mode === "composition"
+    ? `Majorité absolue : ${h.majorite} voix. ${h.total} sièges, de la gauche vers la droite.`
+    : D.id === "fr" && mode === "493"
+    ? `Censure ${f0(c.censure)} / ${h.majorite}. ${c.censure >= h.majorite ? "La motion passe." : "La motion échoue, le texte est adopté."}`
+    : `Pour ${f0(c.pour)} · contre ${f0(c.contre)} · abstention ${f0(c.abstention)}. Majorité absolue : ${h.majorite}.`;
+  return `<div class="hemicycle-bloc">${h.svg}<p class="legend-vote">${legende} <span class="note">${h.total} sièges. Le trait doré marque la majorité absolue.</span></p></div>`;
+}
+function recomposerAssemblee() {
+  const ctx = {
+    pays: D.id,
+    popularite: S.e.popularite,
+    tension: S.e.tensionSociale,
+    proportionnelle: !!(S.regime && S.regime.proportionnelle),
+    partiJoueur: S.perso && S.perso.parti,
+    alliances: (S.perso && S.perso.alliances) || [],
+    bonus: S.bonusLegislatif || 0
+  };
+  S.chambre = (typeof MOTEUR !== "undefined") ? MOTEUR.recomposer(chambreActuelle(), ctx) : chambreActuelle();
+  const nom = (typeof MOTEUR !== "undefined") ? MOTEUR.groupeDuJoueur(ctx.partiJoueur, S.chambre) : null;
+  let appui = 0;
+  S.chambre.forEach(g => {
+    if (g.p === nom || g.p === ctx.partiJoueur || ctx.alliances.indexOf(g.p) >= 0) appui += g.s;
+  });
+  S.soutien = Math.round(appui || Math.min.apply(null, S.chambre.map(g => g.s)));
+  return S.chambre;
+}
+function htmlCourbes() {
+  if (typeof MOTEUR === "undefined" || !S) return "";
+  const h = S.hist || {};
+  const series = [
+    ["Popularité", h.pop, true],
+    ["Dette / PIB", h.dette, false],
+    ["Déficit", h.deficit, false],
+    ["Chômage", h.chomage, false],
+    ["Spread", h.spread, false]
+  ];
+  return `<h2>Courbes du mandat</h2><div class="grid graphes">${series.map(([l, v, bon]) => MOTEUR.courbeSVG(l, v, bon)).join("")}</div>`;
+}
+function htmlUne() {
+  const u = (typeof MOTEUR !== "undefined") ? MOTEUR.manchette(S) : { kicker: "SALLE DE CRISE", titre: (S.news[0] && S.news[0].t) || "La semaine s'ouvre", chapo: "" };
+  return `<article class="une" id="une"><div class="k">${esc(u.kicker)}</div><h2 class="manchette">${esc(u.titre)}</h2><p>${esc(u.chapo)}</p><button type="button" id="partageUne">Partager la une</button></article>`;
+}
+function texteUne() {
+  const u = (typeof MOTEUR !== "undefined") ? MOTEUR.manchette(S) : { kicker: "", titre: "", chapo: "" };
+  return `Statecraft — ${u.kicker}\n${u.titre}\n${u.chapo}\nhttps://simulateur-politique-france.onrender.com/`;
 }
 const nw = n => `<div class="news ${esc(n.c)}"><span class=k>${esc(n.d)}</span> — ${esc(n.t)}${(n.reactions || []).map(r => `<div class=reaction><span class=avatar>${esc(String(r.qui || "?").slice(0, 1))}</span><b>${esc(r.qui)}.</b> ${esc(r.texte)}</div>`).join("")}</div>`;
 function page(html) { $("#main").innerHTML = htmlRecap() + htmlAVenir() + html; }
@@ -1295,13 +1532,14 @@ function render() {
   const vit = $("#vitesse");
   if (vit && document.activeElement !== vit) vit.value = String(S.vitesse || 2);
   const e = S.e;
-  if (view === "dash") page(`<div class="pop-hero ${e.popularite < 30 ? "mauvais" : e.popularite < 45 ? "moyen" : "bon"}"><div class=k>Popularité ${fleche("pop", true)}</div><div class=grand>${f0(e.popularite)}<small>%</small></div><div class=jauge><span style="width:${Math.max(6, Math.min(100, e.popularite / 75 * 100))}%"></span></div></div>
+  if (view === "dash") page(`${htmlAlertes()}<div class="pop-hero ${e.popularite < 30 ? "mauvais" : e.popularite < 45 ? "moyen" : "bon"}"><div class=k>Popularité ${fleche("pop", true)}</div><div class=grand>${f0(e.popularite)}<small>%</small></div><div class=jauge><span style="width:${Math.max(6, Math.min(100, e.popularite / 75 * 100))}%"></span></div></div>
     <p class=note>Statecraft — ${esc(D.nom)}. ${esc(quand)}. ${esc(D.bandeau || "")}</p>
+    ${S.defi ? `<div class="card defi"><b>Défi.</b> ${esc(libelleDefi(S.defi))} ${S.defiGagne ? "<span class=good>Réussi.</span>" : S.defiEchec ? "<span class=bad>Raté.</span>" : "<span class=warn>En cours.</span>"}</div>` : ""}
     ${S.perso ? `<div class=card><b>${esc(S.perso.nom)}</b> — ${esc(labelRole(S.perso.role))}, ${esc(S.perso.parti)}, ${esc(labelIdeo(S.perso.ideologie))}. ${S.executif ? "<span class=good>Exécutif : vous faites votre politique.</span>" : "<span class=warn>Pas d'exécutif : la campagne est dans Carrière.</span>"} <span class=note>Traits : ${esc((S.perso.traits || []).join(", ") || "aucun")}. Programme annoncé : fiscal ${esc((S.perso.programme || {}).fiscal || "stable")}, social ${esc((S.perso.programme || {}).social || "stable")}, institutions ${esc((S.perso.programme || {}).institutions || "statut")}.</span></div>` : ""}
     <div class=grid>${kpi("Croissance " + fleche("pib", true), f1(e.croissance) + " %", e.croissance < 0.5 ? "bad" : "good", Math.max(8, Math.min(100, (e.croissance + 2) * 16)))}${kpi("Inflation " + fleche("inflation", false), f1(e.inflation) + " %", e.inflation > 3 ? "bad" : e.inflation > 2 ? "warn" : "good", Math.min(100, e.inflation * 10))}
     ${kpi("Chômage", f1(e.chomage) + " %", e.chomage > 8 ? "bad" : "")}${kpi("Dette", f1(e.dettePct) + " %", e.dettePct > 100 ? "bad" : "")}${kpi("Déficit", f1(e.deficitPct) + " %", e.deficitPct > 3 ? "bad" : "good")}
-    ${kpi(monnaie().taux, f1(e.oat10) + " %", e.oat10 > 4 ? "bad" : "")}${kpi("Popularité", f0(e.popularite) + " %", e.popularite < 30 ? "bad" : "")}
-    ${kpi("Tension", f0(e.tensionSociale), e.tensionSociale > 60 ? "bad" : "")}${kpi(monnaie().banque, f1(S.bce) + " %")}${kpi("Note", e.notation)}${S.smic ? kpi(D.smic.label || "Salaire minimum", f0(S.smic) + " " + (D.smic.unite || "€")) : ""}${S.smicNet ? kpi("SMIC net", f0(S.smicNet) + " €") : ""}
+    ${kpi(monnaie().taux, f1(e.oat10) + " %", e.oat10 > 4 ? "bad" : "")}${kpi("Spread", f1(e.spread != null ? e.spread : (e.oat10 - (e.bund10 || 0))) + " pt", (e.spread || 0) > 1.8 ? "bad" : "")}${kpi("Balance", f0(e.balanceMd || 0) + " " + esc(monnaie().unite), (e.balanceMd || 0) < 0 ? "bad" : "good")}${kpi("Note " + esc(e.perspective || "stable"), esc(e.notation || "—"), e.perspective === "négative" ? "bad" : "")}${kpi("Charge de la dette", f0(S.dep.interets) + " " + esc(monnaie().unite))}${kpi("PIB", f0(e.pibMd) + " " + esc(monnaie().unite))}${kpi("Popularité", f0(e.popularite) + " %", e.popularite < 30 ? "bad" : "")}
+    ${kpi("Tension", f0(e.tensionSociale), e.tensionSociale > 60 ? "bad" : "")}${kpi(monnaie().banque, f1(S.bce) + " %")}${S.smic ? kpi(D.smic.label || "Salaire minimum", f0(S.smic) + " " + (D.smic.unite || "€")) : ""}${S.smicNet ? kpi("SMIC net", f0(S.smicNet) + " €") : ""}
     ${S.contraintes && S.contraintes.petrole ? kpi(S.contraintes.petrole.label, f0(S.contraintes.petrole.prix) + " $") : ""}
     ${S.contraintes && S.contraintes.sanctions ? kpi("Sanctions", f0(S.contraintes.sanctions.niveau) + "/100", S.contraintes.sanctions.niveau > 50 ? "bad" : "") : ""}
     ${S.contraintes && S.contraintes.change ? kpi(S.contraintes.change.label, f0(S.contraintes.change.indice)) : ""}
@@ -1309,12 +1547,24 @@ function render() {
     ${S.regime ? kpi("Régime", S.regime.constitution + (S.regime.article16 ? " · art. 16" : "") + (S.regime.ue ? "" : " · hors UE") + (S.regime.euro ? "" : " · hors euro"), S.regime.crise > 40 ? "bad" : "") : ""}
     ${S.regime ? kpi("Crise de régime", f0(S.regime.crise) + "/100", S.regime.crise > 40 ? "bad" : "") : ""}
     ${S.regime ? kpi("Rupture d'appareil", f0(S.regime.coup) + "/100", S.regime.coup > 40 ? "bad" : "") : ""}</div>
-    <h2>Évolution</h2><div class=grid style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${[["pib", "Croissance (%)"], ["chomage", "Chômage (%)"], ["inflation", "Inflation (%)"], ["dette", "Dette (% PIB)"], ["deficit", "Déficit (%)"], ["pop", "Popularité (%)"]].map(([k, l]) => `<div class=card><div class=k>${l}</div><canvas data-h="${k}"></canvas></div>`).join("")}</div>
+    ${htmlBudget()}
+    ${htmlCourbes()}
+    <p><button type=button id=voirBilan>Bilan du moment</button></p>
     ${(S.badges || []).length ? `<h2>Succès</h2><p>${S.badges.map(b => `<span class="badge est">${esc(b)}</span>`).join(" ")}</p>` : ""}
     ${carteReigns()}
-    <h2>Une du jour</h2><div class=une><div class=k>JOURNAL FICTIF</div><b>${esc((S.news[0] && S.news[0].t) || "La semaine politique s'ouvre.")}</b></div>
+    <h2>Une</h2>${htmlUne()}
     <h2>Dernières nouvelles</h2>${S.news.slice(0, 4).map(nw).join("")}`);
     document.querySelectorAll("[data-reigns]").forEach(b => b.onclick = () => resoudreCarte(b.dataset.reigns));
+    const voirBilan = $("#voirBilan");
+    if (voirBilan) voirBilan.onclick = () => montrerBilan();
+    const partageUne = $("#partageUne");
+    if (partageUne) partageUne.onclick = () => {
+      const text = texteUne();
+      const fallback = () => modal("Une", `<p>Copiez la manchette :</p><textarea readonly>${esc(text)}</textarea>`);
+      if (navigator.share) navigator.share({ title: "Statecraft", text, url: "https://simulateur-politique-france.onrender.com/" }).catch(err => { if (!err || err.name !== "AbortError") fallback(); });
+      else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast("Une copiée", "bien")).catch(fallback);
+      else fallback();
+    };
     majFlash();
   if (view === "vie") renderCarriere();
   if (view === "dec") renderDec();
@@ -1322,13 +1572,20 @@ function render() {
   if (view === "prog") renderProgrammes();
   if (view === "actu") renderActu();
   if (view === "parl") {
-    const P = D.politique.assemblee;
+    const P = chambreActuelle();
     const maxS = Math.max(...P.map(p => p.s), 1);
     const senat = D.politique.senat;
-    page(`<h2>${esc(D.politique.chambreNom || "Assemblée")} — ${D.politique.sieges || ""} sièges</h2><div class=card>${P.map(p => `<div class=row><label>${esc(p.p)}</label><span class=bar style="width:${p.s / maxS * 70}%;background:${p.c}"></span>${p.s}</div>`).join("")}</div>
+    const dissous = S.regime && S.regime.parlement === "dissous";
+    page(`<h2>${esc(D.politique.chambreNom || "Assemblée")} — ${D.politique.sieges || chambreActuelle().reduce((a, g) => a + g.s, 0)} sièges</h2>
+      <div class=card id=hemi>${blocHemicycle(S.draft, "composition")}</div>
+      <div class=card>${chambreActuelle().map(p => `<div class=row><label>${esc(p.p)}</label><span class=bar style="width:${p.s / maxS * 70}%;background:${p.c || "#4fa3d1"}"></span>${p.s}</div>`).join("")}</div>
+      ${dissous ? `<div class=card><b>Campagne législative</b><p>Le scrutin tombe quatre semaines après la dissolution. Chaque meeting déplace des sièges avant la recomposition. Bonus actuel : <b>${f0(S.bonusLegislatif || 0)}</b>.</p><button type=button id=meetingLeg>Meeting législatif</button></div>` : ""}
       ${senat ? `<h2>${esc(senat.nom)}</h2><div class=card>${senat.groupes.map(p => `<div class=row><label>${esc(p.p)}</label><span class=bar style="width:${p.s / senat.sieges * 70}%;background:${p.c || "#4fa3d1"}"></span>${p.s}</div>`).join("")}<p class=note>${esc(senat.note || "")}</p></div>` : ""}
-      <div class=card><p>Soutien estimé du camp au pouvoir : <b>${S.soutien}</b>. ${esc(D.politique.note || "")}</p>
+      <div class=card><p>Soutien estimé du camp au pouvoir : <b>${S.soutien}</b>${D.id === "fr" ? ` / majorité absolue <b>289</b>. ${S.soutien >= 289 ? "<span class=good>Majorité absolue.</span>" : "<span class=bad>Majorité absolue non acquise.</span>"}` : ""}. ${esc(D.politique.note || "")}</p>
+      ${D.id === "fr" ? `<p class=note>Navette : le Sénat amende, la CMP tranche le désaccord, l'Assemblée a le dernier mot sur les lois de finances. Le 49.3 contourne le vote et ouvre une motion de censure à 289 voix. L'article 47 (ordonnances budgétaires) n'a jamais été utilisé sous la Ve. L'article 12 dissout, pas deux fois dans l'année, et pas sous l'article 16. L'article 89 révise. Le RIC et la VIe République ne sont pas dans le texte actuel.</p>` : ""}
       <p class=note>${esc((D.regles && D.regles.modeEmploi) || "Le temps se règle dans la barre du bas.")}</p></div>`);
+    const ml = $("#meetingLeg");
+    if (ml) ml.onclick = () => actionMeeting();
   }
   if (view === "journal") page(`<h2>Journal des conséquences</h2><p class=note>Chaque ligne rattache un effet à sa cause : décision, événement, ou conjoncture. Les effets différés reviennent à leur date, avec la date de la décision d'origine.</p>
     ${(S.journal || []).map(j => `<div class=news><span class=k>${esc(fmtCourt(j.date))}</span> <span class=quand>${esc(j.statut)}</span> — ${esc(j.texte)}${(j.prevus || []).map(p => `<div class=note>Prévu ${esc(p)}</div>`).join("")}</div>`).join("") || "<p>Le journal est vide.</p>"}`);
@@ -1340,6 +1597,17 @@ function render() {
   montrerTuto();
   drawCharts();
 }
+function htmlGardeLive(a, d) {
+  if (typeof MOTEUR === "undefined" || !S || !a) return "";
+  const siege = D.id === "fr" ? decompteCensure(d) : { voix: 0, detail: "" };
+  const diag = MOTEUR.diagnostic({
+    pays: D.id, voix: a.voix, seuil: regles().seuilVote || 200, soutien: S.soutien,
+    majorite: (D.politique && D.politique.majoriteAbsolue) || (D.id === "fr" ? 289 : 0),
+    cc: a.cc || [], senat: S.regime ? S.regime.senat : true,
+    article16: !!(S.regime && S.regime.article16), deficit: S.e.deficitPct, date: S.date, censureVoix: siege.voix
+  });
+  return `<p><b>Faisable, difficile ou bloqué : ${esc(diag.synthese)}.</b></p>` + diag.lignes.map(l => `<div class="garde"><span class="badge ${l.etat === "faisable" ? "est" : l.etat === "bloqué" ? "param" : "modele"}">${esc(l.etat)}</span> <b>${esc(l.domaine)}.</b> ${esc(l.pourquoi)}</div>`).join("") + (D.id === "fr" && siege.detail ? `<p class=note>${esc(siege.detail)}</p>` : "");
+}
 function renderDec() {
   if (S.executif === false) {
     page(`<h2>Décisions</h2><p class=note>${esc(S.perso ? S.perso.nom : "Vous")} n'a pas l'exécutif. Le budget, les textes et les ruptures se débloquent après une investiture ou une élection gagnée. Votre ligne politique ne vous est pas imposée : une fois au pouvoir, vous votez ce que vous voulez, et l'écart avec le programme annoncé a un coût.</p><p><button type=button id=versVie>Aller à la carrière</button></p>`);
@@ -1349,34 +1617,66 @@ function renderDec() {
   if (!S.draft) draftInit();
   const d = S.draft, a = analyse(d);
   const sl = (lab, path, min, max, step, val, txt) => `<div class=row><label>${lab}</label><input type=range min=${min} max=${max} step=${step} value=${val} data-p="${path}"><b>${txt}</b></div>`;
+  if (!S.brouillonRetraite) S.brouillonRetraite = { age: S.ret.ageLegal, annuites: S.ret.annuites || 43, cotisation: S.ret.cotisation || 100, capitalisation: S.ret.capitalisation || 0 };
+  const br = S.brouillonRetraite;
+  const prev = (typeof MOTEUR !== "undefined") ? MOTEUR.projectionRetraites(S.ret, br) : null;
   page(`<h2>Décisions</h2><p class=note>Adopter un texte écrit tout de suite les effets immédiats dans les indicateurs, le journal et les actualités. Le reste est daté : il tombe quand le temps avance, et le récapitulatif le rattache à cette décision.</p>
+    <div class=card id=hemi>${blocHemicycle(d, d.mode === "special" ? "493" : "vote")}</div>
+    ${D.id === "fr" ? `<p><button type=button id=voirCensure>Voir qui voterait la censure</button></p>` : ""}
     <div class=card><b>Fiscalité</b>${sl("Barème IR (100 = actuel)", "taux.IR", 70, 170, 5, d.taux.IR, String(d.taux.IR))}${sl("TVA (%)", "taux.TVA", 15, 28, 0.5, d.taux.TVA, f1(d.taux.TVA) + " %")}
     ${sl("Impôt sur les sociétés (%)", "taux.IS", 15, 40, 0.5, d.taux.IS, f1(d.taux.IS) + " %")}${sl("CSG (%)", "taux.CSG", 7, 13, 0.1, d.taux.CSG, f1(d.taux.CSG) + " %")}</div>
     <div class=card><b>Dépenses (%)</b>${Object.keys(d.dep).map(k => sl(MISSIONS[k] || k, "dep." + k, -15, 15, 1, d.dep[k], (d.dep[k] > 0 ? "+" : "") + d.dep[k] + " %")).join("")}</div>
+    <div class=card id=retraites><b>Retraites</b>
+      <p class=note>Module séparé du curseur d'âge du budget. Âge, annuités, cotisations et capitalisation. Les soldes à 1, 5 et 10 ans sont une règle du jeu, pas un rapport du COR. Les inscrire déplace la dépense de retraites à 13 semaines, puis le complément à cinq ans, et la tension tout de suite.</p>
+      ${sl("Âge légal de la réforme", "ret.age", 60, 67, 0.25, br.age, fage(br.age))}
+      ${sl("Durée de cotisation (annuités)", "ret.annuites", 40, 45, 0.5, br.annuites, f1(br.annuites) + " ans")}
+      ${sl("Indice de cotisation (100 = actuel)", "ret.cotisation", 80, 130, 1, br.cotisation, String(br.cotisation))}
+      ${sl("Part de capitalisation", "ret.capitalisation", 0, 0.3, 0.05, br.capitalisation, Math.round(br.capitalisation * 100) + " %")}
+      <p id=prevRet>${prev ? `Solde du régime : ${f1(prev.solde)} aujourd'hui, ${f1(prev.y1)} à 1 an, ${f1(prev.y5)} à 5 ans, ${f1(prev.y10)} à 10 ans. Tension politique du modèle : +${f1(prev.tension)}.` : ""}</p>
+      <button type=button id=appliquerRet>Inscrire la réforme des retraites</button>
+    </div>
     <div class=card><b>Social</b>${sl("Âge légal", "age", 59, 68, 0.25, d.age, fage(d.age))}${sl("Coup de pouce SMIC", "smic", 0, 15, 0.5, d.smic, "+" + f1(d.smic) + " %")}
     ${D.plfss ? `<p class=note><b>PLFSS ${esc(String(D.plfss.annee))}.</b> ${esc(D.plfss.note)}</p>` : ""}</div>
     ${(D.extra && D.extra.flex === false) ? "" : `<div class=card><div class=row><button type=button id=flex ${S.flexUE ? "disabled" : ""}>Flexibilité européenne (défense)</button><button type=button id=boucl>${S.bouclier ? "Lever" : "Activer"} le bouclier tarifaire</button></div></div>`}
     <div class=card id=est><b>Estimation, avant le vote</b>
       <p>Solde <b class=${a.solde >= 0 ? "good" : "bad"}>${a.solde >= 0 ? "+" : ""}${f1(a.solde)} ${esc(monnaie().unite)}/an</b>. Inflation différée liée à la taxe sur la consommation : ${f1(a.inflation)} pt. Score politique : ${a.voix} (vote dès ${regles().seuilVote || 200}). ${a.cc.map(x => `<span class=bad>${esc(x)}</span>`).join(" ")}</p>
-      <p class=note>Pour +1 point de taxe sur la consommation : popularité −3 pt tout de suite, inflation +0,4 pt à 4 et 8 semaines.</p>
+      <p class=note>Court terme : +1 point de taxe sur la consommation, popularité −3 pt le jour du vote, inflation encore inchangée. Moyen terme : +0,4 pt d'inflation à 4 et 8 semaines, recettes en deux fois. Une dépense ou l'âge légal ont en plus un écho à un an (croissance, chômage, confiance), sans recompter deux fois le même milliard.</p>
+      <div id=garde>${htmlGardeLive(a, d)}</div>
       <div class=row><button class=primary type=button id=vote>${esc((D.regles && D.regles.labelVote) || "Soumettre au vote")}</button><button type=button id=v493>${esc((regles().special && regles().special.label) || "Engager le 49.3")}</button>${D.id === "fr" ? `<button type=button id=art47>Ordonnances article 47</button>` : ""}${regles().veto ? `<button type=button id=veto>${esc(regles().veto.label || "Veto")}</button>` : ""}<button type=button id=raz>Annuler</button></div>
       ${D.id === "fr" ? `<p class=note>49.3 : Faure vote la censure. Le RN ne la vote que si le texte est hostile (TVA en hausse ou coupes fortes). Il faut 289 voix, la majorité absolue. L'article 47, jamais utilisé sous la Ve, ne s'ouvre vraiment qu'après 70 jours sans prononcé. L'Assemblée a rejeté le PLF le 4 novembre : s'en servir quand même est explosif.</p>` : ""}
     </div>`);
   $("#main").querySelectorAll("input[type=range]").forEach(i => i.oninput = () => {
     const [p, q] = i.dataset.p.split(".");
     const val = +i.value;
-    if (q) d[p][q] = val; else d[p] = val;
+    if (p === "ret") S.brouillonRetraite[q] = val;
+    else if (q) d[p][q] = val; else d[p] = val;
     const b = i.parentElement.querySelector("b");
-    if (p === "age") b.textContent = fage(val);
+    if (p === "age" || (p === "ret" && q === "age")) b.textContent = fage(val);
     else if (p === "smic") b.textContent = "+" + f1(val) + " %";
     else if (p === "dep") b.textContent = (val > 0 ? "+" : "") + val + " %";
+    else if (p === "ret" && q === "annuites") b.textContent = f1(val) + " ans";
+    else if (p === "ret" && q === "capitalisation") b.textContent = Math.round(val * 100) + " %";
     else if (p === "taux" && q !== "IR") b.textContent = f1(val) + " %";
-    else b.textContent = String(val);
+    else b.textContent = String(Math.round(val * 100) / 100);
+    if (p === "ret") {
+      const pr = (typeof MOTEUR !== "undefined") ? MOTEUR.projectionRetraites(S.ret, S.brouillonRetraite) : null;
+      const el = $("#prevRet");
+      if (pr && el) el.textContent = `Solde du régime : ${f1(pr.solde)} aujourd'hui, ${f1(pr.y1)} à 1 an, ${f1(pr.y5)} à 5 ans, ${f1(pr.y10)} à 10 ans. Tension politique du modèle : +${f1(pr.tension)}.`;
+      return;
+    }
     const est = $("#est");
     if (!est) return;
     const a2 = analyse(d);
     est.querySelector("p").innerHTML = `Solde <b class=${a2.solde >= 0 ? "good" : "bad"}>${a2.solde >= 0 ? "+" : ""}${f1(a2.solde)} ${esc(monnaie().unite)}/an</b>. Inflation différée liée à la taxe sur la consommation : ${f1(a2.inflation)} pt. Score politique : ${a2.voix} (vote dès ${regles().seuilVote || 200}). ${a2.cc.map(x => `<span class=bad>${esc(x)}</span>`).join(" ")}`;
+    const garde = $("#garde");
+    if (garde) garde.innerHTML = htmlGardeLive(a2, d);
+    const hemi = $("#hemi");
+    if (hemi) hemi.innerHTML = blocHemicycle(d, "vote");
   });
+  const appliquerRet = $("#appliquerRet");
+  if (appliquerRet) appliquerRet.onclick = () => appliquerRetraites(S.brouillonRetraite);
+  const voirCensure = $("#voirCensure");
+  if (voirCensure) voirCensure.onclick = () => { const hemi = $("#hemi"); if (hemi) hemi.innerHTML = blocHemicycle(d, "493"); };
   $("#vote").onclick = () => { d.mode = "vote"; voter(); };
   $("#v493").onclick = () => { d.mode = "special"; voter(); };
   const art47 = $("#art47");
@@ -1388,6 +1688,133 @@ function renderDec() {
   if (flex) flex.onclick = () => deciderFlex();
   if (boucl) boucl.onclick = () => deciderBouclier();
 }
+function appliquerRetraites(p) {
+  if (!S || !p || typeof MOTEUR === "undefined") return { ok: false };
+  if (S.executif === false) return { ok: false, raison: "sans exécutif" };
+  const base = { age: S.ret.ageLegal, annuites: S.ret.annuites, cotisation: S.ret.cotisation, capitalisation: S.ret.capitalisation, deficitMd: S.ret.deficitMd };
+  const proj = MOTEUR.projectionRetraites(base, p);
+  const depAn1 = base.deficitMd - proj.y1;
+  const depAn5 = (base.deficitMd - proj.y5) - depAn1;
+  const r = appliquerClause({
+    cause: `Réforme des retraites (${fage(p.age)}, ${f1(p.annuites)} annuités, cotisations ${f0(p.cotisation)}, capitalisation ${Math.round(p.capitalisation * 100)} %)`,
+    immediat: { popularite: -proj.tension * 0.35, tensionSociale: proj.tension * 0.45, confianceMarches: proj.y5 > base.deficitMd ? 2 : -1, greve: Math.max(0, proj.dAge) * 10 },
+    differe: [
+      { semaines: 13, depMission: { retraites: depAn1 } },
+      { semaines: 260, depMission: { retraites: depAn5 } }
+    ],
+    importantDiffere: Math.abs(proj.dAge) >= 0.5,
+    reactions: [
+      { qui: "Intersyndicale", texte: proj.dAge > 0 ? "« L'âge bouge. La rue ne attend pas le solde à dix ans. »" : "« Reculer l'âge soulage la tension et creuse le solde. »" },
+      { qui: "Lecture du modèle", texte: `Solde ${f1(base.deficitMd)} aujourd'hui, ${f1(proj.y1)} à un an, ${f1(proj.y5)} à cinq ans, ${f1(proj.y10)} à dix ans. Ce n'est pas un rapport du COR.` }
+    ]
+  });
+  S.ret.ageLegal = p.age;
+  S.ret.annuites = p.annuites;
+  S.ret.cotisation = p.cotisation;
+  S.ret.capitalisation = p.capitalisation;
+  S.ret.deficitMd = proj.y1;
+  if (S.draft) S.draft.age = p.age;
+  S.brouillonRetraite = { ...p };
+  poserUne("RETRAITES", "La réforme des retraites est engagée", `Solde du régime dans le modèle : ${f1(proj.y1)} Md à un an, ${f1(proj.y5)} à cinq ans, ${f1(proj.y10)} à dix ans.`);
+  poserRecapDecision("Réforme des retraites", [r]);
+  sauver(true);
+  if (isBrowser) render();
+  return { ok: true, proj };
+}
+function lancerReferendum(themeId) {
+  if (!S || S.executif === false) return { ok: false, raison: "Sans l'exécutif, le référendum n'est pas à votre main." };
+  assurerRegime();
+  const G = S.regime;
+  const ouvert = G.ric || G.votations || G.constitution === "VI";
+  if (!ouvert) return { ok: false, raison: "Le RIC n'est pas dans la Constitution. L'article 11 ne couvre pas un thème libre. Instaurez-le : le Conseil constatera que l'article 89 n'a pas été suivi." };
+  if (S.prochainReferendum && S.date < S.prochainReferendum) return { ok: false, raison: "Prochain référendum possible le " + fmtCourt(S.prochainReferendum) + "." };
+  const theme = ((typeof MOTEUR !== "undefined" && MOTEUR.themesReferendum()) || []).find(t => t.id === themeId);
+  if (!theme) return { ok: false, raison: "Thème inconnu." };
+  const oui = S.e.popularite - 36 + (S.e.tensionSociale > 65 ? -8 : 3) + rnd(-6, 6) >= 12;
+  const effet = oui ? theme.oui : theme.non;
+  appliquerEffet(effet, {});
+  S.prochainReferendum = addDays(S.date, 56);
+  if (!oui) S.soutien = Math.round(clamp(S.soutien - 12, 40, 450));
+  const texte = `Référendum « ${theme.label} » : ${oui ? "oui" : "non"}. Popularité ${f0(S.e.popularite)} %, tension ${f0(S.e.tensionSociale)}.`;
+  S.journal.unshift({ date: S.date, texte, statut: "référendum", prevus: [], decisionDate: S.date });
+  log(texte, oui ? "pos" : "neg", [{ qui: "Marchés", texte: "« Le peuple a tranché. Le spread lit l'incertitude autant que le résultat. »" }]);
+  poserUne("RÉFÉRENDUM", (oui ? "Oui" : "Non") + " au référendum sur " + theme.label.toLowerCase(), texte);
+  sauver(true);
+  if (isBrowser) render();
+  return { ok: true, oui };
+}
+function promulguerConstituante() {
+  if (!S || !S.constituante || !S.constituante.ouverte) return { ok: false, raison: "Pas de constituante ouverte." };
+  const b = S.constituante.brouillon || {};
+  if (!b.scrutin || !b.confiance || !b.direct) return { ok: false, raison: "Il manque un choix." };
+  assurerRegime();
+  S.regime.reglesJeu = {
+    seuilVote: b.scrutin === "proportionnelle" ? 250 : 210,
+    seuilCensure: b.confiance === "facile" ? 240 : 289,
+    special: b.confiance === "sans493" ? null : { type: "493", label: "Engager le 49.3" }
+  };
+  S.regime.proportionnelle = b.scrutin === "proportionnelle";
+  S.regime.ric = b.direct === "ric" || b.direct === "votations";
+  S.regime.votations = b.direct === "votations";
+  S.regime.constitution = "VI";
+  S.constituante.ouverte = false;
+  S.constituante.texte = `Scrutin ${b.scrutin}, confiance ${b.confiance}, démocratie ${b.direct}. Seuil de vote ${S.regime.reglesJeu.seuilVote}. Censure à ${S.regime.reglesJeu.seuilCensure}.`;
+  if (S.regime.proportionnelle) recomposerAssemblee();
+  const texte = "Constituante promulguée. " + S.constituante.texte;
+  S.journal.unshift({ date: S.date, texte, statut: "régime", prevus: [], decisionDate: S.date });
+  log(texte, "");
+  poserUne("VIe RÉPUBLIQUE", "Les nouvelles règles sont en vigueur", S.constituante.texte);
+  sauver(true);
+  if (isBrowser) render();
+  return { ok: true, regles: S.regime.reglesJeu };
+}
+function actionDebat() {
+  if (!S || !S.perso) return { ok: false, raison: "Pas de personnage." };
+  if (S.executif) return { ok: false, raison: "Vous êtes déjà au pouvoir. Le débat de campagne est derrière vous." };
+  if (S.prochainDebat && S.date < S.prochainDebat) return { ok: false, raison: "Prochain débat le " + fmtCourt(S.prochainDebat) + "." };
+  const orateur = (S.perso.traits || []).indexOf("orateur") >= 0;
+  appliquerEffet({ popularite: orateur ? 3 : 1, tensionSociale: 1 }, {});
+  const j = (S.urne || []).find(c => c.joueur);
+  if (j) j.base = (j.base || 0) + (orateur ? 1.1 : 0.45);
+  S.perso.assise = (S.perso.assise || 0) + 4;
+  if (!S.executif) S.soutien = Math.round(clamp(S.soutien + 4, 10, 450));
+  S.prochainDebat = addDays(S.date, 21);
+  const texte = `Débat de ${S.perso.nom} → intentions en hausse${orateur ? " (l'orateur l'emporte)" : ""}. Prochain débat le ${fmtCourt(S.prochainDebat)}.`;
+  S.journal.unshift({ date: S.date, texte, statut: "carrière", prevus: [], decisionDate: S.date });
+  log(texte, "pos", [{ qui: "Plateau", texte: "« Un débat ne fait pas une majorité. Il déplace un sondage. »" }]);
+  if (isBrowser) render();
+  return { ok: true };
+}
+function actionLevee() {
+  if (!S || !S.perso) return { ok: false, raison: "Pas de personnage." };
+  if (S.leveeFaite) return { ok: false, raison: "La levée de fonds a déjà eu lieu." };
+  const ideo = S.perso.ideologie;
+  const ok = Math.random() < (ideo === "liberal" || ideo === "droite" || ideo === "centre" ? 0.72 : 0.42);
+  S.financement = ok
+    ? { niveau: 82, label: "Un prêt de campagne est accordé. Les meetings rapportent davantage." }
+    : { niveau: 28, label: "Les banques refusent. La campagne vit de dons. Les meetings rapportent moins." };
+  S.leveeFaite = true;
+  appliquerEffet(ok ? { confianceMarches: 1 } : { popularite: -1 }, {});
+  const texte = ok ? "Levée de fonds réussie." : "Levée de fonds refusée.";
+  S.journal.unshift({ date: S.date, texte: texte + " " + S.financement.label, statut: "carrière", prevus: [], decisionDate: S.date });
+  log(texte + " " + S.financement.label, ok ? "pos" : "neg");
+  if (isBrowser) render();
+  return { ok: true, finance: ok };
+}
+function proposerScrutin() {
+  if (!S || !S.perso) return { ok: false, raison: "Pas de personnage." };
+  if (S.executif) return { ok: false, raison: "Vous avez déjà l'exécutif." };
+  if (S.scrutinForce) return { ok: false, raison: "Le calendrier électoral a déjà été avancé." };
+  if ((S.perso.assise || 0) < 12 && S.soutien < 70) return { ok: false, raison: "Assise trop faible. Encore des meetings et un débat avant d'imposer une date." };
+  const date = addDays(S.date, 70);
+  S.scrutin = Object.assign({}, scrutinCourant(), { date, label: "Scrutin de campagne" });
+  S.scrutinForce = true;
+  const texte = `Scrutin fixé au ${fmtCourt(date)}. Dix semaines pour les meetings, le financement et les sondages.`;
+  S.journal.unshift({ date: S.date, texte, statut: "carrière", prevus: [], decisionDate: S.date });
+  log(texte, "pos");
+  if (isBrowser) render();
+  return { ok: true, date };
+}
 function renderRegime() {
   assurerRegime();
   const G = S.regime;
@@ -1395,9 +1822,31 @@ function renderRegime() {
   if (!liste.length) { page(`<h2>Régime</h2><p class=note>Ce pays n'a pas, dans cette version, de menu de rupture constitutionnelle. Les institutions du quotidien sont dans Parlement et Décisions.</p>`); return; }
   const etat = `Constitution ${esc(G.constitution)}. Parlement : ${esc(G.parlement)}. ${G.article16 ? "Article 16 en vigueur. " : ""}${G.decrets ? "Décrets hors habilitation. " : ""}${G.euro ? "Dans l'euro. " : "Hors de l'euro. "}${G.ue ? "Dans l'UE." : "Hors de l'UE."} Sénat ${G.senat ? "maintenu" : "écarté"}. Proportionnelle ${G.proportionnelle ? "oui" : "non"}. RIC ${G.ric ? "oui" : "non"}.`;
   const groupes = [...new Set(liste.map(r => r.groupe))];
-  page(`<h2>Régime — décisions de rupture</h2><p>${etat}</p><p class=note>Crise ${f0(G.crise)}/100 · rupture d'appareil ${f0(G.coup)}/100 · sanctions ${f0(G.sanctions)}/100. Ces actes restent possibles. Ils ne sont pas gratuits. Le jeu ne décrit pas comment renverser un régime : il compte qui s'y oppose et ce que cela coûte.</p>
+  const themes = (typeof MOTEUR !== "undefined" && MOTEUR.themesReferendum) ? MOTEUR.themesReferendum() : [];
+  const cnst = S.constituante && S.constituante.ouverte ? S.constituante : null;
+  const b = (cnst && cnst.brouillon) || {};
+  const constituante = cnst ? `<div class=card><b>Assemblée constituante</b><p>Trois choix. Les promulguer change le seuil de vote, la censure et le 49.3.</p>
+    <p>Scrutin</p><div class=row><button type=button data-regle="scrutin:proportionnelle" class="${b.scrutin === "proportionnelle" ? "on" : ""}">Proportionnelle</button><button type=button data-regle="scrutin:majoritaire" class="${b.scrutin === "majoritaire" ? "on" : ""}">Prime majoritaire</button></div>
+    <p>Confiance</p><div class=row><button type=button data-regle="confiance:sans493" class="${b.confiance === "sans493" ? "on" : ""}">Abolir le 49.3</button><button type=button data-regle="confiance:facile" class="${b.confiance === "facile" ? "on" : ""}">Censure à 240</button><button type=button data-regle="confiance:ve" class="${b.confiance === "ve" ? "on" : ""}">Garder 289 et le 49.3</button></div>
+    <p>Démocratie directe</p><div class=row><button type=button data-regle="direct:ric" class="${b.direct === "ric" ? "on" : ""}">RIC</button><button type=button data-regle="direct:votations" class="${b.direct === "votations" ? "on" : ""}">Votations fréquentes</button><button type=button data-regle="direct:non" class="${b.direct === "non" ? "on" : ""}">Pas de RIC</button></div>
+    <p><button type=button class=primary id=promulguer>Promulguer la Constitution</button></p>
+    ${S.constituante.texte ? `<p class=note>${esc(S.constituante.texte)}</p>` : ""}</div>` : (S.constituante && S.constituante.texte ? `<div class=card><b>Règles en vigueur</b><p>${esc(S.constituante.texte)}</p></div>` : "");
+  const ref = (D.id === "fr") ? `<div class=card><b>Référendum</b><p class=note>${(G.ric || G.votations || G.constitution === "VI") ? "Le peuple peut être saisi. Un échec coûte de l'assise. Les marchés lisent l'incertitude." : "Sans RIC ni votations, le bouton explique le blocage. L'article 11 ne suffit pas."}</p><div class=row>${themes.map(t => `<button type=button data-ref="${esc(t.id)}">${esc(t.label)}</button>`).join("")}</div></div>` : "";
+  page(`<h2>Régime — décisions de rupture</h2><p>${etat}</p><p class=note>Crise ${f0(G.crise)}/100 · rupture d'appareil ${f0(G.coup)}/100 · sanctions ${f0(G.sanctions)}/100. ${G.article16 ? (G.article16Conditions ? "Article 16 : la menace grave est retenue. " : "Article 16 : les conditions ne sont pas réunies. ") : ""}Ces actes restent possibles. Ils ne sont pas gratuits.</p>
+    ${constituante}${ref}
     ${groupes.map(g => `<h2>${esc(g)}</h2>` + liste.filter(r => r.groupe === g).map(r => `<div class=card><b>${esc(r.label)}</b><p>${esc(r.detail)}</p><p class=note>S'y opposent : ${esc((r.opposants || []).join(", ") || "personne de façon structurée")}. Coût immédiat dans le modèle : crise ${r.crise > 0 ? "+" : ""}${r.crise || 0}, appareil ${r.coup > 0 ? "+" : ""}${r.coup || 0}, sanctions ${r.sanctions > 0 ? "+" : ""}${r.sanctions || 0}.</p><button type=button data-rupture="${esc(r.id)}">Engager</button></div>`).join("")).join("")}`);
   document.querySelectorAll("[data-rupture]").forEach(b => b.onclick = () => appliquerRupture(b.dataset.rupture));
+  document.querySelectorAll("[data-regle]").forEach(btn => btn.onclick = () => {
+    const [cle, val] = btn.dataset.regle.split(":");
+    S.constituante.brouillon[cle] = val;
+    render();
+  });
+  const prom = $("#promulguer");
+  if (prom) prom.onclick = () => { const r = promulguerConstituante(); if (!r.ok && isBrowser) modal("Constituante", `<p>${esc(r.raison || "")}</p>`); };
+  document.querySelectorAll("[data-ref]").forEach(btn => btn.onclick = () => {
+    const r = lancerReferendum(btn.dataset.ref);
+    if (!r.ok && isBrowser) modal("Référendum", `<p>${esc(r.raison || "")}</p>`);
+  });
 }
 function programmesPays() { return (typeof PROGRAMMES !== "undefined" && PROGRAMMES[D.id]) || D.programmes || []; }
 function partiBiais(p) {
@@ -1557,13 +2006,18 @@ function renderCarriere() {
     <p class=note>Financement de campagne : <b>${f0((S.financement && S.financement.niveau) || 55)}/100</b>. ${esc((S.financement && S.financement.label) || "")} Un meeting rapporte moins sans prêt.</p>
     <p class=note>Alliances déjà nouées : ${esc((p.alliances || []).join(", ") || "aucune")}. Prochain scrutin : ${esc(fmtCourt(dateElection()))}, ${esc(scrutinCourant().label || "")}.</p>
     <button type=button id=meeting ${p.prochainMeeting && S.date < p.prochainMeeting ? "disabled" : ""}>Tenir un meeting</button>
+    ${S.executif ? "" : `<button type=button id=debat>Débat</button> <button type=button id=levee ${S.leveeFaite ? "disabled" : ""}>Levée de fonds</button> <button type=button id=scrutinCamp>Fixer le scrutin dans 10 semaines</button>`}
     ${investiturePossible ? `<button type=button id=invest ${S.executif || S.soutien < seuil ? "disabled" : ""}>Demander l'investiture</button>` : "<p class=note>Dans ce régime, l'Assemblée ne nomme pas le chef de l'exécutif. Le chemin passe par l'élection.</p>"}
     </div>
+    ${S.executif ? "" : `<h2>Sondages de campagne</h2><div class=card>${(S.urne || []).map(c => `<div class=row><label>${esc(c.n)}</label><span class=bar style="width:${Math.min(70, Math.max(2, c.base))}%;background:${c.c || "#f5b700"}"></span>${f1(c.base)} %</div>`).join("")}<p class=note>Règle du modèle, pas un institut. Un débat et les meetings déplacent ces intentions avant le scrutin.</p></div>`}
     <h2>Alliances</h2>
     <p class=note>Le rapprochement est une règle du modèle, pas une négociation réelle. Plus les lignes sont éloignées, moins l'appoint est solide.</p>
     ${groupes.map(g => `<div class=card><b>${esc(g.p)}</b> — ${g.s} sièges · ligne du modèle : ${esc(labelIdeo(ideoGroupe(g.p)))}
       <div><button type=button data-all="${esc(g.p)}" ${(p.alliances || []).indexOf(g.p) >= 0 ? "disabled" : ""}>${(p.alliances || []).indexOf(g.p) >= 0 ? "Déjà allié" : "Proposer une alliance"}</button></div></div>`).join("")}`);
   const m = $("#meeting"); if (m) m.onclick = () => actionMeeting();
+  const deb = $("#debat"); if (deb) deb.onclick = () => { const r = actionDebat(); if (!r.ok) modal("Débat", `<p>${esc(r.raison || "")}</p>`); };
+  const lev = $("#levee"); if (lev) lev.onclick = () => { const r = actionLevee(); if (!r.ok) modal("Financement", `<p>${esc(r.raison || "")}</p>`); };
+  const sc = $("#scrutinCamp"); if (sc) sc.onclick = () => { const r = proposerScrutin(); if (!r.ok) modal("Scrutin", `<p>${esc(r.raison || "")}</p>`); };
   const inv = $("#invest"); if (inv) inv.onclick = () => { const r = actionInvestiture(); if (!r.ok && isBrowser) modal("Investiture", `<p>${esc(r.raison || "")}</p>`); };
   document.querySelectorAll("[data-all]").forEach(b => b.onclick = () => actionAlliance(b.dataset.all));
 }
@@ -1587,7 +2041,8 @@ function renderCreation() {
       <div class=row><label>Institutions</label><select id=cinst><option value=statut selected>Statu quo</option><option value=reforme>Réforme</option><option value=rupture>Rupture</option></select></div>
       <p>Deux traits au plus.</p>
       ${TRAITS.map(tr => `<label class=note><input type=checkbox value="${tr.id}" data-trait> ${esc(tr.label)} — ${esc(tr.detail)}</label><br>`).join("")}
-      <p><button type=button id=cgo class=primary>Fonder la partie</button></p>
+      <p class=note>Partir de zéro : vous n'avez pas l'exécutif. Meetings, débat, levée de fonds, sondages, puis un scrutin. Au pouvoir : vous votez dès le premier jour. Le rôle choisi ci-dessus est repris, sauf si vous forcez l'un des deux départs.</p>
+      <p><button type=button id=cgo class=primary>Fonder avec ce rôle</button> <button type=button id=zero>Partir de zéro</button> <button type=button id=pouvoir>Commencer au pouvoir</button></p>
     </div>`;
   document.querySelectorAll("[data-fig]").forEach(b => b.onclick = () => {
     const f = figs.find(x => x.nom === b.dataset.fig);
@@ -1597,43 +2052,69 @@ function renderCreation() {
     view = "dash";
     render();
   });
-  const go = $("#cgo");
-  if (go) go.onclick = () => {
+  const fonder = (force) => {
     const nom = ($("#cnom").value || "").trim();
     if (nom.length < 2) { modal("Personnage", "<p>Indiquez un nom d'au moins deux lettres.</p>"); return; }
     const partiSel = $("#cparti").value;
     const parti = partiSel || ($("#cnpart").value || "").trim() || "Mouvement";
     const traits = [];
     document.querySelectorAll("[data-trait]").forEach(c => { if (c.checked && traits.length < 2) traits.push(c.value); });
+    let role = $("#crole").value;
+    if (force === "zero") role = "citoyen";
+    if (force === "pouvoir") role = typeRegime() === "parlementaire" || typeRegime() === "semi" ? "premier" : "president";
     enCreation = false;
     nouvelle({
-      origine: "cree", nom, parti, nouveau: !partiSel, ideologie: $("#cido").value, role: $("#crole").value, traits,
+      origine: "cree", nom, parti, nouveau: !partiSel, ideologie: $("#cido").value, role, traits,
       programme: { fiscal: $("#cfis").value, social: $("#csoc").value, institutions: $("#cinst").value },
-      popularite: $("#crole").value === "citoyen" ? 18 : 28
+      popularite: role === "citoyen" ? 18 : 28
     });
-    view = "dash";
+    if (force === "zero") poserUne("CAMPAGNE", nom + " part de zéro", "Pas d'exécutif. Le chemin passe par les meetings, un débat, l'argent et un scrutin.");
+    view = force === "zero" ? "vie" : "dash";
     render();
   };
+  const go = $("#cgo");
+  if (go) go.onclick = () => fonder(null);
+  const zero = $("#zero");
+  if (zero) zero.onclick = () => fonder("zero");
+  const pouvoir = $("#pouvoir");
+  if (pouvoir) pouvoir.onclick = () => fonder("pouvoir");
   const dateEl = $("#date"), horloge = $("#horloge");
   if (dateEl) dateEl.textContent = "Créer un personnage";
   if (horloge) horloge.textContent = D.nom;
 }
+function ficheBilan() {
+  const note = (typeof MOTEUR !== "undefined") ? MOTEUR.noteSur20(S) : 10;
+  const titre = (typeof MOTEUR !== "undefined") ? MOTEUR.titreMandat(S, note) : "Mandat";
+  return { note, titre };
+}
 function textePartage(bilan) {
   const url = "https://simulateur-politique-france.onrender.com/";
-  if (!bilan || !S || !D) return "Statecraft — simulateur politique. Jouable tout de suite.\n" + url;
-  return `Statecraft — ${D.nom}\n${S.perso ? S.perso.nom : "Partie"} au ${S.date}\nPopularité ${f0(S.e.popularite)} % · déficit ${f1(S.e.deficitPct)} % · dette ${f1(S.e.dettePct)} %\nSuccès : ${(S.badges || []).join(", ") || "aucun"}\n${url}`;
+  if (!bilan || !S || !D) return "Statecraft — simulateur politique. Jouable tout de suite, sans compte.\n" + url;
+  const b = ficheBilan();
+  const e = S.e;
+  return `Statecraft — ${b.titre}\nNote ${b.note}/20 · ${D.nom}\n${S.perso ? S.perso.nom : "Partie"} au ${S.date}\nCroissance ${f1(e.croissance)} % · inflation ${f1(e.inflation)} % · chômage ${f1(e.chomage)} %\nDéficit ${f1(e.deficitPct)} % · dette ${f1(e.dettePct)} % · ${monnaie().tauxCourt || "taux"} ${f1(e.oat10)} % · spread ${f1(e.spread || 0)} pt\nBalance ${f0(e.balanceMd || 0)} ${monnaie().unite} · popularité ${f0(e.popularite)} %\nSuccès : ${(S.badges || []).join(", ") || "aucun"}\n${url}`;
 }
 function partager(bilan) {
   const text = textePartage(!!bilan);
   const url = "https://simulateur-politique-france.onrender.com/";
-  if (navigator.share) navigator.share({ title: "Statecraft", text, url }).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Texte copié", "bien")).catch(() => {});
+  const fallback = () => modal("Partager", `<p>Copiez ce bilan :</p><textarea readonly id="partageTexte">${esc(text)}</textarea>`);
+  if (navigator.share) {
+    navigator.share({ title: "Statecraft", text, url }).catch(err => { if (!err || err.name !== "AbortError") fallback(); });
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast("Texte copié", "bien")).catch(fallback);
+    return;
+  }
+  fallback();
 }
 function montrerBilan() {
-  if (!isBrowser) return;
+  if (!isBrowser || !S) return;
+  const b = ficheBilan();
+  const e = S.e;
   const d = document.createElement("div");
   d.className = "modal";
-  d.innerHTML = `<div><h2>Bilan de mandat</h2><p>${esc(textePartage(true)).replace(/\n/g, "<br>")}</p><button type=button id=partageBilan>Partager le bilan</button> <button type=button id=fermeBilan>Fermer</button></div>`;
+  d.innerHTML = `<div class="bilan-carte" id="bilanCarte"><p class="kicker">Bilan de mandat</p><h2>${esc(b.titre)}</h2><div class="note-mandat">${b.note}<small>/20</small></div><p>${esc(S.perso ? S.perso.nom : "Partie")} · ${esc(D.nom)} · ${esc(fmtCourt(S.date))}</p><ul class="propre bilan-chiffres"><li>Croissance ${f1(e.croissance)} %</li><li>Inflation ${f1(e.inflation)} %</li><li>Chômage ${f1(e.chomage)} %</li><li>Déficit ${f1(e.deficitPct)} % du PIB</li><li>Dette ${f1(e.dettePct)} %</li><li>${esc(monnaie().taux)} ${f1(e.oat10)} % · spread ${f1(e.spread || 0)} pt</li><li>Balance ${f0(e.balanceMd || 0)} ${esc(monnaie().unite)}</li><li>Popularité ${f0(e.popularite)} %</li></ul><p class=note>Succès : ${esc((S.badges || []).join(", ") || "aucun")}</p><button type=button class=primary id=partageBilan>Partager</button> <button type=button id=fermeBilan>Fermer</button></div>`;
   document.body.appendChild(d);
   d.querySelector("#partageBilan").onclick = () => partager(true);
   d.querySelector("#fermeBilan").onclick = () => d.remove();
@@ -1687,7 +2168,7 @@ function sauveTrouvee() {
 function renderAccueil() {
   const save = sauveTrouvee();
   const marianne = `<svg class="marianne" viewBox="0 0 120 140" aria-hidden="true"><circle cx="60" cy="38" r="22" fill="#f3d5b5"/><path d="M28 36c6-24 58-24 64 0-8 6-16-8-32-8S36 42 28 36z" fill="#ed2939"/><path d="M38 34c8-16 36-16 44 0" fill="none" stroke="#f5b700" stroke-width="4"/><path d="M24 78c8-22 64-22 72 0v48H24z" fill="#002395"/><path d="M24 92h72" stroke="#fff" stroke-width="8"/><circle cx="60" cy="108" r="6" fill="#f5b700"/></svg>`;
-  $("#main").innerHTML = `<section class="accueil">${marianne}<p class="kicker">Le pouvoir, semaine après semaine</p><h1>Statecraft</h1><p class="soustitre-accueil">Élysée : Pouvoir &amp; Chaos</p><p>Un simulateur politique. Les chiffres ont une source. Seuls les candidats à la présidentielle perdent la dernière lettre.</p><div class="accueil-actions"><button type=button class="primary gros" id="jouer">Jouer</button><button type=button class="gros" id="continuer" ${save ? "" : "disabled"}>${save ? "Continuer · " + esc(save.paysId || "fr") + " · " + esc(save.date) : "Continuer"}</button><button type=button class="gros" id="choisirPerso">Choisir son personnage</button><a class="gros lien" href="#pays">Tous les pays</a></div><div id="pays"></div></section>`;
+  $("#main").innerHTML = `<section class="accueil">${marianne}<p class="kicker">Salle de crise</p><h1>Statecraft</h1><p class="soustitre-accueil">Élysée : Pouvoir &amp; Chaos</p><p>Un mandat jouable tout de suite, sans compte. Semaine, mois ou année : le pays répond. Seuls les candidats à la présidentielle perdent la dernière lettre.</p><div class="accueil-actions"><button type=button class="primary gros" id="jouer">Mandat complet</button><button type=button class="gros" id="rapideAccueil">Partie rapide · 1 an</button><button type=button class="gros" id="continuer" ${save ? "" : "disabled"}>${save ? "Continuer · " + esc(save.paysId || "fr") + " · " + esc(save.date) : "Continuer"}</button><button type=button class="gros" id="choisirPerso">Choisir ou créer un personnage</button><a class="gros lien" href="#pays">Tous les pays</a></div><div class="defis"><p class="kicker">Défis</p><button type=button data-defi="deficit">Sous les 3 %</button><button type=button data-defi="rue">Calmer la rue</button><button type=button data-defi="spread">Tenir le spread</button><button type=button data-defi="censure">Survivre au 49.3</button></div><div id="pays"></div></section>`;
   const pays = $("#pays");
   if (pays) {
     const table = tablePays();
@@ -1695,11 +2176,9 @@ function renderAccueil() {
   }
   $("#jouer").onclick = () => { location.href = "?pays=fr&nouveau=1"; };
   $("#choisirPerso").onclick = () => { location.href = "?pays=fr&nouveau=1"; };
-  const rapide = document.createElement("button");
-  rapide.className = "gros";
-  rapide.textContent = "Partie rapide · 1 an";
-  rapide.onclick = () => { location.href = "?pays=fr&nouveau=1&rapide=1"; };
-  $("#jouer").parentElement.appendChild(rapide);
+  const rapideAccueil = $("#rapideAccueil");
+  if (rapideAccueil) rapideAccueil.onclick = () => { location.href = "?pays=fr&nouveau=1&rapide=1"; };
+  document.querySelectorAll("[data-defi]").forEach(b => b.onclick = () => { location.href = "?pays=fr&nouveau=1&defi=" + encodeURIComponent(b.dataset.defi); });
   const outils = document.createElement("div");
   outils.className = "accueil-outils";
   outils.innerHTML = `<button type=button id="installer">Installer l'app</button> <button type=button id="partager">Partager</button> <a class="lien-avis" href="https://github.com/sylvainmucci-rgb/simulateur-politique-france/issues/new">Un avis</a>`;
@@ -1769,10 +2248,11 @@ function boot() {
   try { forcerNouveau = new URLSearchParams(location.search).get("nouveau") === "1"; } catch (e) {}
   if (forcerNouveau) { try { localStorage.removeItem(cleSauvegarde()); } catch (e) {} }
   try { saved = JSON.parse(localStorage.getItem(cleSauvegarde()) || "null"); } catch (e) { saved = null; }
-  if (saved && saved.e && saved.date && saved.journal && saved.effets && saved.paysId === D.id) {
+    if (saved && saved.e && saved.date && saved.journal && saved.effets && saved.paysId === D.id) {
     S = saved; S.lecture = false;
     if (!S.perso) poserPerso(persoIncumbent());
     else if (S.executif == null) S.executif = executifDuRole(S.perso.role);
+    assurerAgregats();
   } else { enCreation = true; lier(); return; }
   lier();
 }
@@ -1789,6 +2269,8 @@ function lier() {
   $("#reset").onclick = () => { if (typeof confirm === "function" && !confirm("Recommencer ?")) return; arreterLecture(); try { localStorage.removeItem(cleSauvegarde()); } catch (e) {} S = null; enCreation = !!idDemande(); view = "dash"; render(); };
   const plus = $("#plusNav");
   if (plus) plus.onclick = () => document.body.classList.toggle("nav-ouverte");
+  const outilsBtn = $("#outilsBtn");
+  if (outilsBtn) outilsBtn.onclick = () => document.body.classList.toggle("outils-ouverts");
   const sonBtn = $("#sonBtn");
   if (sonBtn) {
     const majSon = () => { sonBtn.textContent = localStorage.getItem("simfr_son") === "1" ? "Sons : oui" : "Sons : non"; };
@@ -1800,6 +2282,6 @@ function lier() {
   chargerActu();
   render();
 }
-const SIM = { nouvelle, avancer, voter, draftInit, deciderBouclier, resoudreSpecial, appliquerRupture, appliquerProgramme, integrerActu, choisirPrimaire, actionMeeting, actionAlliance, actionInvestiture, photo, fmtDate, addDays, addMonths, etat: () => S, idsPays };
+const SIM = { nouvelle, avancer, voter, draftInit, deciderBouclier, resoudreSpecial, appliquerRupture, appliquerProgramme, integrerActu, choisirPrimaire, actionMeeting, actionAlliance, actionInvestiture, appliquerRetraites, lancerReferendum, promulguerConstituante, actionDebat, actionLevee, proposerScrutin, recomposerAssemblee, photo, fmtDate, addDays, addMonths, etat: () => S, idsPays };
 if (typeof globalThis !== "undefined") globalThis.SIM = SIM;
 boot();

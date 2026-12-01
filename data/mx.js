@@ -42,10 +42,10 @@ COUNTRIES.mx = {
   },
   election: { date: "2027-06-06", label: "Mi-mandat législatif (échéance du modèle)", type: "legislatives", familleFavorisee: "Opposition", finSiDefaite: false, suite: { date: "2030-06-02", label: "Présidentielle du modèle", type: "presidentielle", familleFavorisee: "Opposition" } },
   candidats: [
-    { n: "Claudia Sheinbau", p: "Morena", base: 45, c: "#922b21", joueur: true },
+    { n: "Claudia Sheinbaum", p: "Morena", base: 45, c: "#922b21", joueur: true },
     { n: "Opposition", p: "Opposition", base: 32, c: "#1a5276" }
   ],
-  noteCandidats: "Sheinbau est la présidente du scénario, élue en 2024. Le nom est tronqué. Le bulletin d'opposition est un camp, pas une personne inventée.",
+  noteCandidats: "Sheinbaum est la présidente du scénario, élue en 2024. Le nom est complet. Le bulletin d'opposition est un camp, pas une personne inventée.",
   contraintes: {
     petrole: { prix: 69, hypothese: 69, exportateur: true, label: "Pemex et le pétrole" },
     commerce: { tarifs: 6, label: "Aléa commercial avec les États-Unis" }

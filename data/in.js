@@ -45,11 +45,11 @@ COUNTRIES.in = {
   },
   election: { date: "2029-04-15", label: "Lok Sabha 2029 (scénario)", type: "legislatives", familleFavorisee: "INDIA", finSiDefaite: false },
   candidats: [
-    { n: "Narend Mod", p: "BJP", base: 42, c: "#e67e22", joueur: true },
+    { n: "Narendra Modi", p: "BJP", base: 42, c: "#e67e22", joueur: true },
     { n: "Coalition INDI", p: "Opposition", base: 38, c: "#1a5276" },
     { n: "Partis régionaux", p: "États", base: 14, c: "#148f77" }
   ],
-  noteCandidats: "Nom tronqué. Scénario pour 2029, pas un sondage. Les partis régionaux ne sont pas une personne.",
+  noteCandidats: "Nom complet. Scénario pour 2029, pas un sondage. Les partis régionaux ne sont pas une personne.",
   contraintes: {
     commerce: { tarifs: 8, label: "Tarifs américains sur des exportations indiennes" },
     petrole: { prix: 69, hypothese: 69, exportateur: false, label: "Brent ($), l'Inde importe" }

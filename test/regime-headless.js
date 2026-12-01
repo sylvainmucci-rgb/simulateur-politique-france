@@ -13,6 +13,7 @@ vm.createContext(sandbox);
 for (const f of fs.readdirSync(path.join(root, "data")).filter(x => x.endsWith(".js"))) {
   vm.runInContext(fs.readFileSync(path.join(root, "data", f), "utf8"), sandbox, { filename: f });
 }
+vm.runInContext(fs.readFileSync(path.join(root, "moteur.js"), "utf8"), sandbox, { filename: "moteur.js" });
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8"), sandbox, { filename: "app.js" });
 const SIM = sandbox.SIM;
 function assert(c, m) { if (!c) { console.error("ÉCHEC", m); process.exit(1); } }

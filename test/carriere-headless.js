@@ -13,6 +13,7 @@ vm.createContext(sandbox);
 for (const f of fs.readdirSync(path.join(root, "data")).filter(x => x.endsWith(".js"))) {
   vm.runInContext(fs.readFileSync(path.join(root, "data", f), "utf8"), sandbox, { filename: f });
 }
+vm.runInContext(fs.readFileSync(path.join(root, "moteur.js"), "utf8"), sandbox, { filename: "moteur.js" });
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8"), sandbox, { filename: "app.js" });
 const SIM = sandbox.SIM;
 function assert(c, m) { if (!c) { console.error("ÉCHEC", m); process.exit(1); } }
@@ -92,10 +93,11 @@ vm.createContext(usBox);
 for (const f of ["us.js", "carriere.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, "data", f), "utf8"), usBox, { filename: f });
 }
+vm.runInContext(fs.readFileSync(path.join(root, "moteur.js"), "utf8"), usBox, { filename: "moteur.js" });
 vm.runInContext(fs.readFileSync(path.join(root, "app.js"), "utf8"), usBox, { filename: "app.js" });
 usBox.SIM.nouvelle();
 const U = usBox.SIM.etat();
-assert(U.perso.nom === "Donal Trum" && U.executif === true && U.perso.role === "president", "Trum président " + U.perso.nom);
+assert(U.perso.nom === "Donald Trump" && U.executif === true && U.perso.role === "president", "Trump président " + U.perso.nom);
 assert(U.regime.constitution === "présidentiel", "les États-Unis ne sont pas la Ve République (" + U.regime.constitution + ")");
 assert(usBox.SIM.actionInvestiture().ok === false, "pas d'investiture à la place de la présidentielle");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
